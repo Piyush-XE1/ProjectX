@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hydra</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="audience">
+<header>
+  <h1>Hydra</h1>
+  <p id="status" role="status">Connecting…</p>
+</header>
+
+<main>
+  <section class="stage" aria-label="Servers">
+    <svg id="ring" viewBox="0 0 640 520"></svg>
+    <p id="hint"></p>
+    <div class="controls host-only">
+      <button class="danger" data-act="kill_leader">Kill the leader</button>
+      <button data-act="split" id="split">Split the network</button>
+      <button data-act="blackout">Pull every plug</button>
+      <button data-act="revive_all">Restart all</button>
+      <button data-act="monkey" id="monkey" aria-pressed="false">Chaos monkey</button>
+      <button data-act="open_chaos" id="open_chaos" aria-pressed="false">Let audience attack</button>
+      <label>Traffic
+        <select id="traffic"><option value="off">Off</option><option value="steady">Steady</option><option value="max">Maximum</option></select>
+      </label>
+    </div>
+  </section>
+
+  <section class="score" aria-label="Score">
+    <div class="big"><b id="confirmed">0</b><span>writes confirmed</span></div>
+    <div class="verdict" id="lost-box"><b id="lost">0</b><span>lost</span></div>
+    <div class="verdict" id="dup-box"><b id="duplicated">0</b><span>applied twice</span></div>
+    <dl>
+      <div><dt>Writes per second</dt><dd id="rate">0</dd></div>
+      <div><dt>Median write</dt><dd id="median">–</dd></div>
+      <div><dt>Last recovery</dt><dd id="failover">–</dd></div>
+    </dl>
+  </section>
+
+  <section class="wall" aria-label="Wall">
+    <div class="wall-head">
+      <h2>The wall</h2><span id="wall-count"></span>
+      <button class="host-only quiet" data-act="clear_wall">Clear</button>
+    </div>
+    <form id="post" class="audience-only">
+      <input id="name" maxlength="20" placeholder="Your name" autocomplete="nickname" aria-label="Your name">
+      <input id="text" maxlength="140" placeholder="Say something to the database" autocomplete="off" aria-label="Message" required>
+      <button class="primary">Post</button>
+    </form>
+    <p id="feedback" role="status"></p>
+    <ul id="messages"></ul>
+  </section>
+
+  <section class="join host-only" aria-label="Join">
+    <img src="/qr.svg" alt="QR code for the audience page">
+    <div><h2>Join in</h2><p>Same Wi-Fi, then scan or open</p><p id="join-url"></p></div>
+  </section>
+
+  <section class="events" aria-label="What happened">
+    <h2>What happened</h2>
+    <ol id="events"></ol>
+  </section>
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>
