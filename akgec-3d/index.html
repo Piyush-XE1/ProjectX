@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AKGEC 3D Campus Simulation</title>
+  </head>
+  <body>
+    <div id="app"></div>
+
+    <aside id="panel">
+      <h1>AKGEC Campus</h1>
+      <p class="sub">Interactive 3D simulation &middot; stylised layout</p>
+
+      <div class="controls">
+        <button id="btn-time">Night mode</button>
+        <button id="btn-pause">Pause people</button>
+        <button id="btn-speed">Speed 1x</button>
+        <button id="btn-rotate">Auto-rotate off</button>
+        <button id="btn-labels">Hide labels</button>
+        <button id="btn-reset">Reset view</button>
+      </div>
+
+      <h2>Go to</h2>
+      <div id="list"></div>
+
+      <p class="hint">
+        Drag to rotate &middot; Right-drag to pan &middot; Scroll to zoom<br />
+        Click any building to inspect it.
+      </p>
+    </aside>
+
+    <section id="info" hidden>
+      <button id="info-close" aria-label="Close">&times;</button>
+      <div class="info-type" id="info-type"></div>
+      <h3 id="info-name"></h3>
+      <dl>
+        <dt>Floors</dt><dd id="info-floors"></dd>
+        <dt>Footprint</dt><dd id="info-size"></dd>
+      </dl>
+      <p class="note">Stylised model. Positions and sizes are illustrative.</p>
+    </section>
+
+    <div id="stats"></div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
