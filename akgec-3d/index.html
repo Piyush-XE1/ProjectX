@@ -13,6 +13,7 @@
       <p class="sub">Interactive 3D simulation &middot; stylised layout</p>
 
       <div class="controls">
+        <button id="btn-play" class="wide">Play as a student</button>
         <button id="btn-time">Night mode</button>
         <button id="btn-pause">Pause people</button>
         <button id="btn-speed">Speed 1x</button>
@@ -26,7 +27,7 @@
 
       <p class="hint">
         Drag to rotate &middot; Right-drag to pan &middot; Scroll to zoom<br />
-        Click any building to inspect it.
+        Click any building to inspect it.<br />Or press <b>Play as a student</b> to walk and drive around.
       </p>
     </aside>
 
@@ -40,6 +41,15 @@
       </dl>
       <p class="note">Stylised model. Positions and sizes are illustrative.</p>
     </section>
+
+    <div id="hud">
+      <div id="hud-mission"></div>
+      <div id="hud-score"></div>
+      <div id="hud-speed"></div>
+      <div id="hud-prompt"></div>
+      <div id="hud-toast"></div>
+      <div id="hud-keys">WASD move &middot; Shift run &middot; E enter/exit car &middot; R restart mission &middot; drag to look &middot; Esc exit</div>
+    </div>
 
     <div id="stats"></div>
 

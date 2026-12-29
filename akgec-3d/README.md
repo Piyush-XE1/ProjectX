@@ -40,3 +40,14 @@ All layout data is in `src/buildings.js`:
 - Location: 27th km milestone, Delhi-Meerut Expressway, Ghaziabad (approx. 28.6756 N, 77.5023 E).
 
 The positions are an approximate arrangement based on those descriptions, not a surveyed map.
+
+## Play mode (GTA-style)
+
+Click **Play as a student** in the sidebar (or press nothing and it starts from the main gate).
+
+- **WASD / arrows**: walk (camera-relative). **Shift**: run.
+- **Drag**: look around. **E**: get into or out of the red car when you are next to it.
+- **In the car**: W/S accelerate and brake (S reverses), A/D steer.
+- Bump into students to knock them over (+10), or hit them with the car (+25).
+- **Mission**: collect the 12 gold certificates around campus, then drive or walk to the Main Gate.
+- **R**: restart the mission. **Esc**: back to the free camera.

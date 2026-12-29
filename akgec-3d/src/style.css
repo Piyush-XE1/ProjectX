@@ -42,3 +42,16 @@ button.active { background: #3f8f5b; }
   background: rgba(12, 22, 38, 0.7); color: #e9f1fb; font-size: 13px; line-height: 1.6;
   font-variant-numeric: tabular-nums;
 }
+
+.wide { grid-column: 1 / -1; background: #c62828; }
+.wide:hover { background: #e53935; }
+#hud { position: fixed; inset: 0; pointer-events: none; }
+#hud > div { position: fixed; color: #fff; background: rgba(12,22,38,0.7); padding: 8px 14px; border-radius: 10px; font-weight: 600; }
+#hud-mission { top: 16px; left: 50%; transform: translateX(-50%); font-size: 16px; }
+#hud-score { bottom: 16px; left: 16px; font-size: 15px; }
+#hud-speed { bottom: 16px; right: 16px; font-size: 26px; font-variant-numeric: tabular-nums; }
+#hud-prompt { bottom: 90px; left: 50%; transform: translateX(-50%); font-size: 16px; background: rgba(63,143,91,0.9); }
+#hud-prompt:empty { display: none; }
+#hud-toast { top: 76px; left: 50%; transform: translateX(-50%); font-size: 22px; color: #ffd54a; background: transparent; }
+#hud-toast:empty { display: none; }
+#hud-keys { bottom: 16px; left: 50%; transform: translateX(-50%); font-size: 12px; font-weight: 400; color: #cfd9e8; background: rgba(12,22,38,0.5); }
