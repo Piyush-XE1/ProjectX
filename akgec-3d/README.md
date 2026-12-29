@@ -30,3 +30,13 @@ All layout data is in `src/buildings.js`:
 - Drag: rotate, right-drag: pan, scroll: zoom
 - Click a building (or pick it from the list) to inspect it and fly to it
 - Night mode, pause/speed for people, auto-rotate, label toggle, reset view
+
+## Sources for the layout
+
+- Block names and descriptions: AKGEC official website (visual tour page) and the
+  AKGEC information booklet 2024-25 (academic blocks, hostels, sports grounds, amphitheatre).
+- Architecture style: red-brick and white-concrete blocks, curved lecture theatre, hedge-lined
+  brick paths and lawns, as seen in the campus photos.
+- Location: 27th km milestone, Delhi-Meerut Expressway, Ghaziabad (approx. 28.6756 N, 77.5023 E).
+
+The positions are an approximate arrangement based on those descriptions, not a surveyed map.

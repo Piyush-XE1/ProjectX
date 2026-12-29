@@ -108,24 +108,37 @@ for (const z of LANES_Z) for (let x = XMIN + 6; x < XMAX - 6; x += 12) {
 }
 
 // ---------------------------------------------------------------- building facades
+// Red brick + white concrete, as in the AKGEC campus photos.
+const BRICK = '#b5583f';
 const TYPE_COLORS = {
-  Academic: '#ece6d8', Administration: '#f2efe8', Hostel: '#d9c3a0', Food: '#e7b08f',
-  Event: '#c9d6e6', Facility: '#d6d9dd', Entrance: '#c9b38a', Staff: '#dfd0b5',
-  Sports: '#d6d9dd', Plaza: '#d9d2c2', 'Green space': '#7fb861', Parking: '#50545a',
+  Academic: BRICK, Administration: BRICK, Hostel: '#a9523a', Food: BRICK,
+  Event: '#c9c3b5', Facility: '#c9c3b5', Entrance: '#c9b38a', Staff: BRICK,
+  Sports: '#c9c3b5', Plaza: '#d9d2c2', 'Green space': '#7fb861', Parking: '#50545a',
 };
 
 function facadeTextures(wall) {
   // One tile = one floor, 4 windows wide.
   const day = canvasTexture(256, 256, (g) => {
-    g.fillStyle = wall; g.fillRect(0, 0, 256, 256);
-    g.fillStyle = 'rgba(0,0,0,0.12)'; g.fillRect(0, 0, 256, 8);
+    g.fillStyle = '#d8d2c6'; g.fillRect(0, 0, 256, 256);   // mortar
+    // brick courses: 28 x 12 px bricks, staggered, slight colour variation
+    const base = new THREE.Color(wall);
+    for (let row = 0; row < 256 / 12; row++) {
+      const off = row % 2 ? 14 : 0;
+      for (let x = -off; x < 256; x += 28) {
+        const k = 0.9 + Math.random() * 0.2;
+        g.fillStyle = base.clone().multiplyScalar(k).getStyle();
+        g.fillRect(x + 1, row * 12 + 1, 26, 10);
+      }
+    }
+    g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(0, 0, 256, 4);   // floor band
     for (let i = 0; i < 4; i++) {
-      const x = i * 64 + 14, y = 52, w = 36, h = 160;
-      g.fillStyle = '#2b313a'; g.fillRect(x - 3, y - 3, w + 6, h + 6);
+      const x = i * 64 + 14, y = 52, w = 36, h = 150;
+      g.fillStyle = '#efeae0'; g.fillRect(x - 5, y - 5, w + 10, h + 10);  // white concrete frame
       const gr = g.createLinearGradient(x, y, x, y + h);
       gr.addColorStop(0, '#b9e3ff'); gr.addColorStop(1, '#4d7fa3');
       g.fillStyle = gr; g.fillRect(x, y, w, h);
-      g.fillStyle = 'rgba(255,255,255,0.25)'; g.fillRect(x + w / 2 - 1, y, 2, h);
+      g.fillStyle = '#efeae0';                                          // jali-style bars
+      for (let b = x + 6; b < x + w; b += 9) g.fillRect(b, y, 2, h);
     }
   });
   const emissive = canvasTexture(256, 256, (g) => {
@@ -363,12 +376,71 @@ function addBuilding(b) {
   b.top = h;
 }
 
+// curved lecture theatre (arc-shaped, like the LT block in the campus photos)
+function addArc(b) {
+  const floors = b.floors ?? 2, h = floors * 3.6;
+  const tex = facadeTextures(TYPE_COLORS[b.type] ?? BRICK);
+  const R = Math.min(b.w, b.d) / 2 - 1, r = R - 4;
+  const n = 48;
+  const shape = new THREE.Shape();
+  for (let i = 0; i <= n; i++) {
+    const a = (Math.PI * i) / n;
+    const p = [R * Math.cos(a), R * Math.sin(a)];
+    i ? shape.lineTo(p[0], p[1]) : shape.moveTo(p[0], p[1]);
+  }
+  for (let i = n; i >= 0; i--) {
+    const a = (Math.PI * i) / n;
+    shape.lineTo(r * Math.cos(a), r * Math.sin(a));
+  }
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false, curveSegments: n }).rotateX(-Math.PI / 2);
+  const wall = facadeMaterial(tex, 1, 1);
+  for (const t of [wall.map, wall.emissiveMap]) t.repeat.set(1 / 4, 1 / 3.6);
+  const roof = new THREE.MeshStandardMaterial({ color: '#7d838b', roughness: 1 });
+  // ExtrudeGeometry groups: 0 = caps (roof), 1 = sides (facade)
+  const mesh = new THREE.Mesh(geo, [roof, wall]);
+  mesh.position.set(b.cx, 0, b.cz);
+  mesh.rotation.y = Math.PI;             // open side faces the plaza
+  mesh.castShadow = mesh.receiveShadow = true;
+  mesh.userData.building = b;
+  scene.add(mesh);
+  pick.push(mesh);
+  b.top = h;
+}
+
+// amphitheatre: stepped concentric seating rising outward, with a stage
+function addAmphi(b) {
+  const concrete = new THREE.MeshStandardMaterial({ color: '#c9c3b5', roughness: 0.9 });
+  const seatA = new THREE.MeshStandardMaterial({ color: '#8c4a33', roughness: 0.8 });
+  const group = new THREE.Group();
+  for (let i = 0; i < 5; i++) {
+    const ri = 5 + i * 2.6, ro = ri + 2.6, hgt = 0.6 + i * 0.7;
+    const shape = new THREE.Shape();
+    shape.absarc(0, 0, ro, 0, Math.PI * 2, false);
+    const hole = new THREE.Path();
+    hole.absarc(0, 0, ri, 0, Math.PI * 2, true);
+    shape.holes.push(hole);
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: hgt, bevelEnabled: false, curveSegments: 40 }).rotateX(-Math.PI / 2);
+    const step = new THREE.Mesh(geo, [seatA, concrete]);
+    step.castShadow = step.receiveShadow = true;
+    group.add(step);
+  }
+  const stage = box(10, 1.2, 5, 0, { color: '#9e9383' }); stage.position.set(0, 0.6, 0);
+  group.add(stage);
+  group.position.set(b.cx, 0, b.cz);
+  group.traverse((o) => { if (o.isMesh) { o.userData.building = b; pick.push(o); } });
+  scene.add(group);
+  b.top = 3;
+}
+
 // ---------------------------------------------------------------- build campus
 for (const b of BUILDINGS) {
   if (b.kind === 'building') addBuilding(b);
+  else if (b.kind === 'arc') addArc(b);
+  else if (b.kind === 'amphi') addAmphi(b);
   else addZone(b);
+  const top = (b.kind === 'building' || b.kind === 'arc') ? (b.h ?? b.floors * 3.6) : (b.kind === 'amphi' ? 4 : 0);
   const label = makeLabel(b.name);
-  label.position.set(b.cx, (b.kind === 'building' ? (b.h ?? (b.floors ?? 3) * 3.6) : 0) + 9, b.cz);
+  label.position.set(b.cx, top + 9, b.cz);
   labelGroup.add(label);
   b.labelSprite = label;
 }
