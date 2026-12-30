@@ -1411,9 +1411,45 @@ renderer.domElement.addEventListener('pointermove', (e) => {
 const game = { walking: false, camYaw: 0.8, camPitch: 0.26, camDist: 5.2, dragging: false };
 const keys = {};
 const down = (...codes) => codes.some((c) => keys[c]);
+// touch input: joystick sets touchMove (x right, y forward); Run toggles touchRun
+const isTouch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
+if (isTouch) document.body.classList.add('touch');
+const touchMove = { x: 0, y: 0 };
+let touchRun = false;
 const WALK_SPEED = 2.2;   // m/s, normal walking pace
 const RUN_SPEED = 5;      // m/s, brisk walk
 const hudRoot = document.getElementById('hud');
+// joystick: drag the thumb; the offset from the centre is the walking direction (deadzone 12 %)
+{
+  const joy = document.getElementById('joystick');
+  const knob = document.getElementById('knob');
+  let joyId = null;
+  const moveThumb = (e) => {
+    const r = joy.getBoundingClientRect();
+    let dx = (e.clientX - (r.left + r.width / 2)) / (r.width / 2);
+    let dy = (e.clientY - (r.top + r.height / 2)) / (r.height / 2);
+    const m = Math.hypot(dx, dy);
+    if (m > 1) { dx /= m; dy /= m; }
+    const reach = r.width * 0.3;
+    knob.style.transform = `translate(${dx * reach}px, ${dy * reach}px)`;
+    const live = Math.min(1, m) >= 0.12;
+    touchMove.x = live ? dx : 0;
+    touchMove.y = live ? -dy : 0;   // screen up = forward
+  };
+  const release = (e) => {
+    if (e.pointerId !== joyId) return;
+    joyId = null;
+    touchMove.x = touchMove.y = 0;
+    knob.style.transform = '';
+  };
+  joy.addEventListener('pointerdown', (e) => { joyId = e.pointerId; joy.setPointerCapture(e.pointerId); moveThumb(e); });
+  joy.addEventListener('pointermove', (e) => { if (e.pointerId === joyId) moveThumb(e); });
+  joy.addEventListener('pointerup', release);
+  joy.addEventListener('pointercancel', release);
+  const runBtn = document.getElementById('touch-run');
+  runBtn.onclick = () => { touchRun = !touchRun; runBtn.classList.toggle('active', touchRun); };
+  document.getElementById('touch-inspect').onclick = () => { if (game.walking && nearBlock) select(nearBlock); };
+}
 
 // you (a visitor in blue)
 // the player: a proportioned adult figure (~1.8 units tall) with jointed limbs
@@ -1569,11 +1605,13 @@ function walkPlayer(dt) {
   if (down('KeyS', 'ArrowDown')) iz -= 1;
   if (down('KeyD', 'ArrowRight')) ix += 1;
   if (down('KeyA', 'ArrowLeft')) ix -= 1;
+  ix = THREE.MathUtils.clamp(ix + touchMove.x, -1, 1);
+  iz = THREE.MathUtils.clamp(iz + touchMove.y, -1, 1);
   // camera-relative: forward = (-sin, -cos), right = (cos, -sin)
   const s = Math.sin(game.camYaw), c = Math.cos(game.camYaw);
   let dx = c * ix - s * iz, dz = -s * ix - c * iz;
   const L = Math.hypot(dx, dz);
-  const maxS = down('ShiftLeft', 'ShiftRight') ? RUN_SPEED : WALK_SPEED;
+  const maxS = (down('ShiftLeft', 'ShiftRight') || touchRun) ? RUN_SPEED : WALK_SPEED;
   if (L > 0) { dx /= L; dz /= L; }
   const k = 1 - Math.exp(-8 * dt);
   player.vx += (dx * maxS * (L > 0 ? 1 : 0) - player.vx) * k;

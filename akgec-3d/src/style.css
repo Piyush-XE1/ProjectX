@@ -59,3 +59,24 @@ button.active { background: #3f8f5b; }
 #settings-btn svg { width: 22px; height: 22px; fill: none; stroke: #e9f1fb; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .slider { display: block; font-size: 13px; color: #9fb4cf; margin: 12px 0 4px; }
 .slider input { width: 100%; margin-top: 6px; }
+
+/* touch controls (phones and tablets, while walking) */
+#app canvas { touch-action: none; }   /* one-finger drag looks around instead of scrolling the page */
+#joystick {
+  position: fixed; left: 24px; bottom: 24px; width: 132px; height: 132px; border-radius: 50%;
+  background: rgba(12, 22, 38, 0.35); border: 2px solid rgba(255, 255, 255, 0.35);
+  pointer-events: auto; touch-action: none; display: none;
+}
+#knob {
+  position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px;
+  border-radius: 50%; background: rgba(255, 255, 255, 0.55); pointer-events: none;
+}
+#touch-buttons { position: fixed; right: 24px; bottom: 24px; display: none; gap: 12px; pointer-events: auto; }
+#touch-buttons button {
+  padding: 12px 18px; border: none; border-radius: 12px; background: rgba(12, 22, 38, 0.7);
+  color: #fff; font-size: 15px; touch-action: manipulation;
+}
+#touch-buttons button.active { background: #2d6cdf; }
+body.touch #joystick, body.touch #touch-buttons { display: block; }
+body.touch #touch-buttons { display: flex; }
+body.touch #hud-keys { display: none; }
