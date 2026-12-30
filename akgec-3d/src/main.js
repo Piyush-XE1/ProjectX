@@ -1251,6 +1251,11 @@ function enterBuilding(w) {
   w.timer = rand(3, 10);
   w.group.visible = false;
 }
+// turn an angle towards a target by a fraction k of the remaining difference (no snapping at corners)
+function turnAngle(cur, target, k) {
+  const d = Math.atan2(Math.sin(target - cur), Math.cos(target - cur));
+  return cur + d * k;
+}
 function updateWalker(w, dt) {
   const decay = Math.exp(-2 * dt); w.ox *= decay; w.oz *= decay;
   if (w.mode === 'inside') {
@@ -1272,8 +1277,15 @@ function updateWalker(w, dt) {
   const nx = -(b.z - a.z) / L, nz = (b.x - a.x) / L;
   const x = a.x + (b.x - a.x) * f + nx * 4.5;
   const z = a.z + (b.z - a.z) * f + nz * 4.5;
-  w.group.position.set(x + w.ox, 0, z + w.oz);
-  w.group.rotation.y = -Math.atan2(b.z - a.z, b.x - a.x);
+  // head turns smoothly into each new segment instead of snapping at corners
+  const target = -Math.atan2(b.z - a.z, b.x - a.x);
+  w.heading = w.heading === undefined ? target : turnAngle(w.heading, target, 1 - Math.exp(-10 * dt));
+  // gait: a small bob and roll that follow the distance walked, so the figure feels like it is stepping
+  w.gait = (w.gait ?? 0) + dt * w.speed * 4.2;
+  const step = Math.sin(w.gait);
+  w.group.position.set(x + w.ox, Math.abs(step) * 0.05, z + w.oz);
+  w.group.rotation.y = w.heading;
+  w.group.rotation.z = step * 0.03;
 }
 // students start spread out
 walkers.forEach((w) => { w.node = randInt(NODES.length); });
@@ -1326,7 +1338,10 @@ function updateCar(c, dt) {
   // drive on the right-hand side of the lane (offset 1.8 m)
   const nx = -p.dz / p.len, nz = p.dx / p.len;
   c.mesh.position.set(p.x + nx * 1.8, 0, p.z + nz * 1.8);
-  c.mesh.rotation.y = -Math.atan2(p.dz, p.dx);
+  // turn smoothly through corners rather than snapping
+  const target = -Math.atan2(p.dz, p.dx);
+  c.heading = c.heading === undefined ? target : turnAngle(c.heading, target, 1 - Math.exp(-6 * dt));
+  c.mesh.rotation.y = c.heading;
 }
 
 // ---------------------------------------------------------------- environment (day / night)
