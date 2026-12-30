@@ -14,39 +14,39 @@ export const LANES_Z = [-125, -75, -25, 25, 75, 125];
 //       field | parking | plaza | lawn | court | gate
 export const BUILDINGS = [
   // North row (near main gate: Administrative block is the first block inside the gate)
-  { id: 'admin', photo: 'admin', name: 'Administrative Block', kind: 'building', type: 'Administration', cx: -120, cz: -100, w: 40, d: 30, floors: 5, shape: 'U' },
-  { id: 'me', name: 'Mechanical Block', kind: 'building', type: 'Academic', cx: -60, cz: -100, w: 40, d: 30, floors: 4, shape: 'L' },
-  { id: 'parking-n', name: 'Parking', kind: 'parking', type: 'Parking', cx: 0, cz: -100, w: 44, d: 34 },
-  { id: 'amphi', name: 'Amphitheatre (500+)', kind: 'amphi', type: 'Event', cx: 60, cz: -100, w: 36, d: 30 },
-  { id: 'cricket', name: 'Cricket Ground', kind: 'field', type: 'Sports', cx: 120, cz: -100, w: 44, d: 32 },
+  { id: 'admin', photo: 'admin', name: 'Administrative Block (AKGEC)', kind: 'building', type: 'Administration', cx: -120, cz: -100, w: 40, d: 30, floors: 5, shape: 'U' },
+  { id: 'me', name: 'Mechanical Block (AKGEC)', kind: 'building', type: 'Academic', cx: -60, cz: -100, w: 40, d: 30, floors: 4, shape: 'L' },
+  { id: 'parking-n', name: 'Professor Parking', kind: 'parking', type: 'Parking', cx: 0, cz: -100, w: 44, d: 34 },
+  { id: 'amphi', name: 'Amphitheatre (500+ seats)', kind: 'amphi', type: 'Event', cx: 60, cz: -100, w: 36, d: 30 },
+  { id: 'cricket', name: 'AKGEC Cricket Ground', kind: 'field', type: 'Sports', cx: 120, cz: -100, w: 44, d: 32 },
 
   // Second row. BB block sits behind Admin, linked by a gallery.
-  { id: 'bb', name: 'BB Block (Electronics & Electrical labs)', kind: 'building', type: 'Academic', cx: -120, cz: -50, w: 40, d: 30, floors: 4 },
-  { id: 'canteen', name: 'Canteen', kind: 'building', type: 'Food', cx: -60, cz: -50, w: 30, d: 20, floors: 1 },
-  { id: 'lt', photo: 'lt', name: 'Lecture Theatre Complex', kind: 'arc', type: 'Academic', cx: 0, cz: -50, w: 36, d: 28, floors: 2 },
-  { id: 'seminar', name: 'Seminar Halls', kind: 'building', type: 'Academic', cx: 60, cz: -50, w: 40, d: 30, floors: 3 },
-  { id: 'girls-hostel', photo: 'hostel', name: "Girls' Hostel Complex", kind: 'building', type: 'Hostel', cx: 120, cz: -50, w: 36, d: 32, floors: 6, shape: 'L' },
+  { id: 'bb', name: 'Back Block (AKGEC)', kind: 'building', type: 'Academic', cx: -120, cz: -50, w: 40, d: 30, floors: 4 },
+  { id: 'canteen', name: 'Mechanical Canteen', kind: 'building', type: 'Food', cx: -60, cz: -50, w: 30, d: 20, floors: 1 },
+  { id: 'lt', photo: 'lt', name: 'Lecture Complex (AKGEC)', kind: 'arc', type: 'Academic', cx: 0, cz: -50, w: 36, d: 28, floors: 2 },
+  { id: 'seminar', name: 'Seminar Halls (AKGEC)', kind: 'building', type: 'Academic', cx: 60, cz: -50, w: 40, d: 30, floors: 3 },
+  { id: 'girls-hostel', photo: 'hostel', name: 'Girls Hostel (AKGEC)', kind: 'building', type: 'Hostel', cx: 120, cz: -50, w: 36, d: 32, floors: 6, shape: 'L' },
 
   // Centre row. CS/IT block is the tallest (7 storeys), behind the lecture theatres.
-  { id: 'boys-senior', name: "Senior Boys' Hostel", kind: 'building', type: 'Hostel', cx: -120, cz: 0, w: 40, d: 32, floors: 6, shape: 'U' },
-  { id: 'computer', name: 'Computer Center', kind: 'building', type: 'Academic', cx: -60, cz: 0, w: 40, d: 30, floors: 3 },
-  { id: 'cs', photo: 'cs', facade: 'concrete', name: 'CS / IT Block', kind: 'building', type: 'Academic', cx: 0, cz: 0, w: 36, d: 28, floors: 7, color: '#e4e0d6' },
+  { id: 'boys-senior', name: 'Senior Boys Hostel', kind: 'building', type: 'Hostel', cx: -120, cz: 0, w: 40, d: 32, floors: 6, shape: 'U' },
+  { id: 'computer', name: 'Computer Centre (AKGEC)', kind: 'building', type: 'Academic', cx: -60, cz: 0, w: 40, d: 30, floors: 3 },
+  { id: 'cs', photo: 'cs', facade: 'concrete', name: 'CS-IT Block', kind: 'building', type: 'Academic', cx: 0, cz: 0, w: 36, d: 28, floors: 7, color: '#e4e0d6' },
   { id: 'plaza', name: 'Central Plaza', kind: 'plaza', type: 'Plaza', cx: 60, cz: 0, w: 44, d: 40 },
-  { id: 'sdc', facade: 'concrete', name: 'Software Development Centre', kind: 'building', type: 'Facility', cx: 120, cz: 0, w: 40, d: 30, floors: 3, color: '#cfcac0' },
+  { id: 'sdc', facade: 'concrete', name: 'Software Incubator (SDC-SI)', kind: 'building', type: 'Facility', cx: 120, cz: 0, w: 40, d: 30, floors: 3, color: '#cfcac0' },
 
   // Fourth row
-  { id: 'boys-junior', name: "Junior Boys' Hostel", kind: 'building', type: 'Hostel', cx: -120, cz: 50, w: 40, d: 30, floors: 5 },
-  { id: 'lawn', name: 'Central Lawn', kind: 'lawn', type: 'Green space', cx: -60, cz: 50, w: 44, d: 40 },
-  { id: 'open-lawn', name: 'Open Lawn', kind: 'lawn', type: 'Green space', cx: 0, cz: 50, w: 44, d: 40 },
-  { id: 'kho-kho', name: 'Kho-Kho & Kabaddi Ground', kind: 'field', type: 'Sports', cx: 60, cz: 50, w: 44, d: 32 },
-  { id: 'parking-s', name: 'Visitor Parking', kind: 'parking', type: 'Parking', cx: 120, cz: 50, w: 44, d: 34 },
+  { id: 'boys-junior', name: 'Boys Hostel 3', kind: 'building', type: 'Hostel', cx: -120, cz: 50, w: 40, d: 30, floors: 5 },
+  { id: 'lawn', name: 'Civil Lawn', kind: 'lawn', type: 'Green space', cx: -60, cz: 50, w: 44, d: 40 },
+  { id: 'open-lawn', name: 'Open Lawn (AKGEC)', kind: 'lawn', type: 'Green space', cx: 0, cz: 50, w: 44, d: 40 },
+  { id: 'kho-kho', name: 'Kho Kho Ground', kind: 'field', type: 'Sports', cx: 60, cz: 50, w: 44, d: 32 },
+  { id: 'parking-s', name: 'Visitor Parking (AKGEC)', kind: 'parking', type: 'Parking', cx: 120, cz: 50, w: 44, d: 34 },
 
   // South row
-  { id: 'staff', name: 'Faculty Residence', kind: 'building', type: 'Staff', cx: -120, cz: 100, w: 40, d: 30, floors: 4 },
-  { id: 'basketball', name: 'Basketball & Badminton Courts', kind: 'court', type: 'Sports', cx: -60, cz: 100, w: 40, d: 30 },
-  { id: 'gym', facade: 'concrete', name: 'Gym & Table Tennis', kind: 'building', type: 'Facility', cx: 0, cz: 100, w: 36, d: 28, floors: 2, color: '#cfcac0' },
-  { id: 'faculty', name: 'Faculty Residence Block', kind: 'building', type: 'Staff', cx: 60, cz: 100, w: 36, d: 28, floors: 4 },
-  { id: 'football', name: 'Football Ground', kind: 'field', type: 'Sports', cx: 120, cz: 100, w: 44, d: 32 },
+  { id: 'staff', name: 'Faculty Residence (AKGEC)', kind: 'building', type: 'Staff', cx: -120, cz: 100, w: 40, d: 30, floors: 4 },
+  { id: 'basketball', name: 'Basketball & Badminton Courts (AKGEC)', kind: 'court', type: 'Sports', cx: -60, cz: 100, w: 40, d: 30 },
+  { id: 'gym', facade: 'concrete', name: 'Sports Centre and Gymnasium', kind: 'building', type: 'Facility', cx: 0, cz: 100, w: 36, d: 28, floors: 2, color: '#cfcac0' },
+  { id: 'faculty', name: 'Faculty Residence Block (AKGEC)', kind: 'building', type: 'Staff', cx: 60, cz: 100, w: 36, d: 28, floors: 4 },
+  { id: 'football', name: 'AKGEC Football Ground', kind: 'field', type: 'Sports', cx: 120, cz: 100, w: 44, d: 32 },
 
   // Main gate, at the end of the entrance road
   { id: 'gate', name: 'Main Gate', kind: 'gate', type: 'Entrance', cx: -150, cz: -165, w: 30, d: 8, h: 8 },
