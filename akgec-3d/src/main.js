@@ -14,7 +14,7 @@ import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 // ---------------------------------------------------------------- renderer
 const app = document.getElementById('app');
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));   // capped: the post-processing passes cost more at 2x
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
