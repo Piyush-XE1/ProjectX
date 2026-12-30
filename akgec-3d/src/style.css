@@ -50,6 +50,8 @@ button.active { background: #3f8f5b; }
 .wide { grid-column: 1 / -1; background: #c62828; }
 .wide:hover { background: #e53935; }
 #hud { position: fixed; inset: 0; pointer-events: none; display: none; }
+#interact-prompt { position: fixed; bottom: 58px; left: 50%; transform: translateX(-50%); font-size: 14px; color: #fff; background: rgba(12,22,38,0.8); padding: 7px 14px; border-radius: 8px; white-space: nowrap; }
+#interact-prompt:empty { display: none; }
 #hud-keys { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); font-size: 13px; color: #e9f1fb; background: rgba(12,22,38,0.6); padding: 8px 14px; border-radius: 10px; }
 
 #panel[hidden] { display: none; }

@@ -1006,7 +1006,7 @@ renderer.domElement.addEventListener('pointermove', (e) => {
 
 // ================================================================ WALK AROUND CAMPUS
 // A free-walking visitor. Students keep going about their day and step aside for you.
-const game = { walking: false, camYaw: 0.8, dragging: false };
+const game = { walking: false, camYaw: 0.8, camPitch: 0.26, camDist: 5.2, dragging: false };
 const keys = {};
 const down = (...codes) => codes.some((c) => keys[c]);
 const WALK_SPEED = 2.2;   // m/s, normal walking pace
@@ -1097,6 +1097,7 @@ circles.push({ x: carX, z: carZ, r: 2.1 });
 window.addEventListener('keydown', (e) => {
   keys[e.code] = true;
   if (game.walking && e.code === 'Escape') setWalking(false);
+  if (game.walking && e.code === 'KeyE' && !e.repeat && nearBlock) select(nearBlock);
 });
 window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 const walkHint = document.getElementById('hud-keys');
@@ -1109,8 +1110,16 @@ renderer.domElement.addEventListener('pointerdown', () => {
 window.addEventListener('blur', () => { for (const k of Object.keys(keys)) keys[k] = false; });
 window.addEventListener('pointerup', () => { game.dragging = false; });
 renderer.domElement.addEventListener('pointermove', (e) => {
-  if (game.walking && game.dragging) game.camYaw -= e.movementX * 0.006;
+  if (game.walking && game.dragging) {
+    game.camYaw -= e.movementX * 0.006;
+    game.camPitch = THREE.MathUtils.clamp(game.camPitch + e.movementY * 0.004, -0.15, 1.1);
+  }
 });
+renderer.domElement.addEventListener('wheel', (e) => {
+  if (!game.walking) return;
+  e.preventDefault();
+  game.camDist = THREE.MathUtils.clamp(game.camDist + e.deltaY * 0.01, 2.5, 14);
+}, { passive: false });
 
 // circle-vs-world collision. Pushes obj {x,z} out of buildings and obstacles.
 function resolve(obj, r) {
@@ -1171,11 +1180,15 @@ function walkPlayer(dt) {
   resolve(player, 0.5);
 
   const sp = Math.hypot(player.vx, player.vz);
-  if (sp > 0.1) playerModel.rotation.y = Math.atan2(player.vx, player.vz);
+  if (sp > 0.25) {                                  // turn smoothly towards the direction of travel
+    let diff = Math.atan2(player.vx, player.vz) - playerModel.rotation.y;
+    diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+    playerModel.rotation.y += diff * (1 - Math.exp(-12 * dt));
+  }
   player.legPhase += dt * sp * 2.2;
   const { legL, legR, armL, armR } = playerModel.userData;
   const moving = sp > 0.1 ? 1 : 0;
-  const swing = Math.sin(player.legPhase) * 0.55 * moving;
+  const swing = Math.sin(player.legPhase) * (0.4 + 0.25 * Math.min(1, sp / RUN_SPEED)) * moving;
   legL.rotation.x = swing;
   legR.rotation.x = -swing;
   armL.rotation.x = -swing * 0.7;
@@ -1202,14 +1215,36 @@ function avoidStudents(dt) {
   }
 }
 
-function updateCameraWalk(dt) {
-  const des = new THREE.Vector3(
-    player.x + Math.sin(game.camYaw) * 6,
-    2.8,
-    player.z + Math.cos(game.camYaw) * 6
-  );
-  camera.position.lerp(des, 1 - Math.exp(-8 * dt));
-  camera.lookAt(player.x, 1.6, player.z);
+// Over-the-shoulder follow camera (GTA-style). Sits behind and slightly right of the
+// character, can be tilted (game.camPitch) and zoomed (game.camDist), and pulls in
+// when a wall or tree is between it and the character.
+const camState = { init: false, pos: new THREE.Vector3(), look: new THREE.Vector3() };
+function solidAtXZ(x, z, pad) {
+  for (const s of solids) if (x > s.minX - pad && x < s.maxX + pad && z > s.minZ - pad && z < s.maxZ + pad) return true;
+  for (const c of circles) if (Math.hypot(x - c.x, z - c.z) < c.r + pad) return true;
+  return false;
+}
+function updateCameraWalk(dt, snap = false) {
+  const back = { x: Math.sin(game.camYaw), z: Math.cos(game.camYaw) };    // character -> camera
+  const right = { x: Math.cos(game.camYaw), z: -Math.sin(game.camYaw) };
+  const SHOULDER = 0.55;                                                 // metres right of the body
+  const ox = player.x + right.x * SHOULDER, oz = player.z + right.z * SHOULDER;
+  const hc = Math.cos(game.camPitch), hs = Math.sin(game.camPitch);
+  let dist = game.camDist;
+  for (let t = 0.6; t <= game.camDist; t += 0.25) {
+    if (solidAtXZ(ox + back.x * t * hc, oz + back.z * t * hc, 0.35)) { dist = Math.max(0.8, t - 0.25); break; }
+  }
+  const desPos = new THREE.Vector3(ox + back.x * dist * hc, 1.55 + dist * hs, oz + back.z * dist * hc);
+  const desLook = new THREE.Vector3(ox, 1.45, oz);
+  if (!camState.init || snap) {
+    camState.pos.copy(desPos); camState.look.copy(desLook); camState.init = true;
+  } else {
+    const k = 1 - Math.exp(-(dist < 3 ? 22 : 10) * dt);               // move in quickly when a wall pushes the camera closer
+    camState.pos.lerp(desPos, k);
+    camState.look.lerp(desLook, 1 - Math.exp(-12 * dt));
+  }
+  camera.position.copy(camState.pos);
+  camera.lookAt(camState.look);
 }
 
 function setWalking(on) {
@@ -1405,6 +1440,7 @@ function frame() {
     walkPlayer(dt);
     avoidStudents(dt);
     updateCameraWalk(dt);
+    updateInteract();
   } else {
     controls.update();
   }
@@ -1455,9 +1491,24 @@ renderer.domElement.setAttribute('tabindex', '0');
 renderer.domElement.focus({ preventScroll: true });
 window.focus();
 walkHint.textContent = 'Click the campus once, then use WASD to walk';
-camera.position.set(
-  player.x + Math.sin(game.camYaw) * 6,
-  2.8,
-  player.z + Math.cos(game.camYaw) * 6
-);
-camera.lookAt(player.x, 1.6, player.z);
+updateCameraWalk(0, true);
+
+// ---------------------------------------------------------------- interaction prompt
+// Walking up to a named block shows its name; press E to open its info card.
+const interactPrompt = document.createElement('div');
+interactPrompt.id = 'interact-prompt';
+hudRoot.appendChild(interactPrompt);
+let nearBlock = null;
+function updateInteract() {
+  let best = null, bd = 8;
+  for (const b of BUILDINGS) {
+    if (!b.name) continue;
+    const dx = Math.max(Math.abs(player.x - b.cx) - b.w / 2, 0);
+    const dz = Math.max(Math.abs(player.z - b.cz) - b.d / 2, 0);
+    const d = Math.hypot(dx, dz);
+    if (d < bd) { bd = d; best = b; }
+  }
+  nearBlock = best;
+  const text = best ? `E  ${best.name}` : '';
+  if (interactPrompt.textContent !== text) interactPrompt.textContent = text;
+}
