@@ -1197,8 +1197,9 @@ function updateEnvironment(t) {
   skyUniforms.top.value.set('#3f7fd0').lerp(NIGHT_SKY, t);
   skyUniforms.horizon.value.copy(DAY_SKY).lerp(NIGHT_SKY, t);
   scene.fog.color.copy(scene.background);
-  hemi.intensity = lerp(1.1, 0.25, t);
-  sun.intensity = lerp(2.2, 0.05, t);
+  // softer, studio-like daylight: more sky fill, a gentler sun (night unchanged)
+  hemi.intensity = lerp(1.3, 0.25, t);
+  sun.intensity = lerp(1.9, 0.05, t);
   groundMat.color.copy(groundDay).lerp(groundNight, t);
   for (const m of litMaterials) m.emissiveIntensity = t * 1.3;
   for (const m of lampBulbs) m.emissiveIntensity = t * 3;
@@ -1844,8 +1845,8 @@ composer.addPass(bloomPass);
 const gradePass = new ShaderPass({
   uniforms: {
     tDiffuse: { value: null },
-    saturation: { value: 1.08 },
-    contrast: { value: 1.05 },
+    saturation: { value: 1.03 },
+    contrast: { value: 1.02 },
     tint: { value: new THREE.Vector3(1.03, 1.0, 0.95) },
   },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
