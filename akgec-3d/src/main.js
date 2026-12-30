@@ -18,7 +18,7 @@ const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));   // capped: the post-processing passes cost more at 2x
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;   // soft edges come from shadow.radius (PCFSoft ignores it)
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 app.appendChild(renderer.domElement);
@@ -82,7 +82,9 @@ const SUN_OFFSET = new THREE.Vector3(120, 220, 80);   // direction the sun comes
 sun.position.copy(SUN_OFFSET);
 scene.add(sun.target);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.mapSize.set(4096, 4096);
+sun.shadow.radius = 4;          // blur width in shadow-map texels: soft penumbra
+sun.shadow.normalBias = 0.02;   // less acne on the blurred edges
 Object.assign(sun.shadow.camera, { left: -520, right: 520, top: 520, bottom: -520, near: 10, far: 1400 });
 sun.shadow.camera.updateProjectionMatrix();
 sun.shadow.bias = -0.0005;
