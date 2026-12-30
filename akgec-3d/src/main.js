@@ -404,6 +404,38 @@ for (const r of ROADS) for (let i = 0; i + 1 < r.pts.length; i++) {
   if (r.cls === 'road') segmentMesh(r.pts[i], r.pts[i + 1], r.width, 0.06, roadSurface);
   else segmentMesh(r.pts[i], r.pts[i + 1], r.width, 0.045, pathSurface);
 }
+// concrete kerbs along both edges of every vehicle road, merged into one mesh
+{
+  const kerbParts = [];
+  for (const r of ROADS) {
+    if (r.cls !== 'road') continue;
+    for (let i = 0; i + 1 < r.pts.length; i++) {
+      const a = r.pts[i], b = r.pts[i + 1];
+      const dx = b.x - a.x, dz = b.z - a.z;
+      const len = Math.hypot(dx, dz);
+      if (len < 0.01) continue;
+      const ang = -Math.atan2(dz, dx);
+      const nx = -dz / len, nz = dx / len;          // unit normal to the segment
+      for (const side of [-1, 1]) {
+        const off = r.width / 2 + 0.25;
+        const g = new THREE.BoxGeometry(len + r.width, 0.22, 0.5);
+        const m = new THREE.Matrix4().compose(
+          new THREE.Vector3((a.x + b.x) / 2 + nx * off * side, 0.11, (a.z + b.z) / 2 + nz * off * side),
+          new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ang),
+          new THREE.Vector3(1, 1, 1));
+        g.applyMatrix4(m);
+        kerbParts.push(g.toNonIndexed());
+      }
+    }
+  }
+  if (kerbParts.length) {
+    const kerbMesh = new THREE.Mesh(
+      mergeGeometries(kerbParts),
+      new THREE.MeshStandardMaterial({ color: '#c9c6bd', roughness: 0.9 }));
+    kerbMesh.castShadow = kerbMesh.receiveShadow = true;
+    scene.add(kerbMesh);
+  }
+}
 
 // ---------------------------------------------------------------- building facades
 // Red brick + white concrete, as in the AKGEC campus photos.
@@ -1041,7 +1073,10 @@ const OSM_TREE_ROWS = [
     if (nearRoad(x, z, 3) || inZone(x, z, 3)) continue;
     shrubs.push({ x, z, s: rand(0.6, 1.3), c: new THREE.Color().setHSL(rand(0.22, 0.3), rand(0.45, 0.6), rand(0.2, 0.36)) });
   }
-  const geo = new THREE.IcosahedronGeometry(0.9, 0);
+  // each shrub is three overlapping lobes, so it reads as a bush rather than a ball
+  const geo = mergeGeometries([
+    [0, 0.3, 0, 0.9], [0.55, 0.1, 0.3, 0.6], [-0.5, 0.05, -0.25, 0.65],
+  ].map(([x, y, z, r]) => new THREE.IcosahedronGeometry(r, 0).translate(x, y, z)));
   const mat = withSSS(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, flatShading: true }), { color: '#8fd06a', strength: 0.4 });
   const inst = new THREE.InstancedMesh(geo, mat, shrubs.length);
   inst.castShadow = inst.receiveShadow = true;
