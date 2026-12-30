@@ -11,7 +11,6 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 
 // ---------------------------------------------------------------- renderer
 const app = document.getElementById('app');
@@ -156,7 +155,7 @@ function paveTexture() {
         g.fillRect(x + 1, y + 1, bw - 2, bh - 2);
       }
     }
-  }, { amount: 0.14, period: 4, seed: 11, tint: [30, 12, 0], tintAmount: 10 });
+  }, { amount: 0.14, period: 4, seed: 11, tint: [30, 12, 0], tintAmount: 0.3 });
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
 }
@@ -183,7 +182,7 @@ function lawnTexture() {
       g.fillStyle = 'rgba(170,150,95,0.18)';
       g.beginPath(); g.arc(Math.random() * 512, Math.random() * 512, 12 + Math.random() * 28, 0, Math.PI * 2); g.fill();
     }
-  }, { amount: 0.16, period: 4, seed: 37, tint: [40, 25, -10], tintAmount: 12 });
+  }, { amount: 0.16, period: 4, seed: 37, tint: [40, 25, -10], tintAmount: 0.3 });
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
 }
@@ -237,9 +236,9 @@ function loadPhoto(name, fallbackColor, noise = null, normal = null, rough = nul
   return t;
 }
 const photoWall = (name) => new THREE.MeshStandardMaterial({ map: loadPhoto(name, '#a9583f'), roughness: 0.85 });
-const paveBase = loadPhoto('path', '#b5654b', { amount: 0.12, period: 4, seed: 41, tint: [25, 10, 0], tintAmount: 8 }, { strength: 4, invert: true }, { min: 0.7, max: 1, seed: 61 });
+const paveBase = loadPhoto('path', '#b5654b', { amount: 0.12, period: 4, seed: 41, tint: [25, 10, 0], tintAmount: 0.3 }, { strength: 4, invert: true }, { min: 0.7, max: 1, seed: 61 });
 const asphaltBase = attachRough(attachNormal(asphaltTexture(), { strength: 3 }), { min: 0.8, max: 1, period: 8, seed: 71 });
-const lawnBase = loadPhoto('lawn', '#6f9d4a', { amount: 0.14, period: 6, seed: 53, tint: [35, 20, -8], tintAmount: 10 }, { strength: 3 }, { min: 0.85, max: 1, period: 6, seed: 67 });
+const lawnBase = loadPhoto('lawn', '#6f9d4a', { amount: 0.14, period: 6, seed: 53, tint: [35, 20, -8], tintAmount: 0.3 }, { strength: 3 }, { min: 0.85, max: 1, period: 6, seed: 67 });
 // brick-paved footpath / plaza area on the ground
 function pavedArea(cx, cz, w, d, y) {
   const m = new THREE.Mesh(
@@ -1190,14 +1189,82 @@ settingsBtn.onclick = () => {
   panel.hidden = !panel.hidden;
   settingsBtn.classList.toggle('active', !panel.hidden);
 };
-// ambient occlusion toggle: the most expensive effect, so it can be turned off on slow machines
+// ---------------------------------------------------------------- ambient occlusion (baked contact shading)
+// Screen-space AO washed out or blanked the frame in this setup, so the contact darkening is baked
+// into soft decals on the ground: a band along each building's base and a pool under each tree.
+const aoGroup = new THREE.Group();
+scene.add(aoGroup);
+const AO_LIFT = 0.04;   // above the ground and paving, below the walls
+function bakedContact(ring, reach) {
+  const xs = ring.map((p) => p[0]), zs = ring.map((p) => p[1]);
+  const x0 = Math.min(...xs) - reach, x1 = Math.max(...xs) + reach;
+  const z0 = Math.min(...zs) - reach, z1 = Math.max(...zs) + reach;
+  const W = x1 - x0, D = z1 - z0;
+  const ppm = Math.min(8, 1024 / Math.max(W, D));              // pixels per metre
+  const c = document.createElement('canvas');
+  c.width = Math.ceil(W * ppm); c.height = Math.ceil(D * ppm);
+  const g = c.getContext('2d');
+  const path = () => {
+    g.beginPath();
+    ring.forEach(([x, z], i) => {
+      const px = (x - x0) * ppm, py = (z - z0) * ppm;
+      if (i) g.lineTo(px, py); else g.moveTo(px, py);
+    });
+    g.closePath();
+  };
+  // stacked strokes, widest first: each one adds a little darkness, so the wall base is darkest and fades out
+  const steps = 14;
+  g.lineJoin = 'round';
+  for (let i = steps; i >= 1; i--) {
+    g.strokeStyle = 'rgba(0,0,0,0.09)';
+    g.lineWidth = (i / steps) * reach * 2 * ppm;
+    path(); g.stroke();
+  }
+  path(); g.fillStyle = 'rgba(0,0,0,0.5)'; g.fill();
+  const tex = new THREE.CanvasTexture(c);
+  const mat = new THREE.MeshBasicMaterial({
+    map: tex, transparent: true, depthWrite: false,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(W, D).rotateX(-Math.PI / 2), mat);
+  mesh.position.set((x0 + x1) / 2, AO_LIFT, (z0 + z1) / 2);
+  return mesh;
+}
+for (const b of BUILDINGS) {
+  if (b.kind !== 'building' && b.kind !== 'arc') continue;
+  const ring = b.poly ?? footprintPolygon(b);
+  if (ring && ring.length >= 3) aoGroup.add(bakedContact(ring, 2.2));
+}
+// soft dark pool under every OSM tree, one instanced decal
+{
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 64;
+  const g = cv.getContext('2d');
+  const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grd.addColorStop(0, 'rgba(0,0,0,0.5)');
+  grd.addColorStop(0.5, 'rgba(0,0,0,0.25)');
+  grd.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = grd; g.fillRect(0, 0, 64, 64);
+  const R = 2.8;
+  const mat = new THREE.MeshBasicMaterial({
+    map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  });
+  const inst = new THREE.InstancedMesh(new THREE.PlaneGeometry(2 * R, 2 * R).rotateX(-Math.PI / 2), mat, OSM_TREES.length);
+  const m4 = new THREE.Matrix4();
+  OSM_TREES.forEach(([la, lo], i) => { m4.makeTranslation(toX(lo), AO_LIFT, toZ(la)); inst.setMatrixAt(i, m4); });
+  inst.instanceMatrix.needsUpdate = true;
+  aoGroup.add(inst);
+}
+// settings toggle: shows or hides the baked contact shading (on by default)
 const aoBtn = document.getElementById('btn-ao');
-aoBtn.onclick = () => {
-  const on = !aoPass.enabled;
-  aoPass.enabled = on;
+function setAO(on) {
+  aoGroup.visible = on;
   aoBtn.textContent = on ? 'Ambient occlusion: on' : 'Ambient occlusion: off';
   aoBtn.classList.toggle('active', on);
-};
+}
+aoBtn.onclick = () => setAO(!aoGroup.visible);
+setAO(true);
 const fogBtn = document.getElementById('btn-fog');
 fogBtn.onclick = () => {
   const on = fogPass.uniforms.enabled.value < 0.5;
@@ -1661,13 +1728,6 @@ const VolumetricFog = {
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
 // ambient occlusion: soft darkening where walls meet ground and in building recesses (radius in metres)
-const aoPass = new GTAOPass(scene, camera, innerWidth, innerHeight);
-aoPass.output = GTAOPass.OUTPUT.Default;
-aoPass.blendIntensity = 0.85;
-aoPass.updateGtaoMaterial({ radius: 3.0, distanceExponent: 1.6, thickness: 2.0, scale: 1.0, samples: 16 });
-aoPass.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 });
-aoPass.enabled = false;   // off by default: it blanked the preview; switch on in Settings
-composer.addPass(aoPass);
 const fogPass = new ShaderPass(VolumetricFog);
 composer.addPass(fogPass);
 composer.addPass(new OutputPass());

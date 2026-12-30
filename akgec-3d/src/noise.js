@@ -61,7 +61,7 @@ export function fbmGrid(w, h, { period = 4, octaves = 4, persistence = 0.5, seed
 // Multiply canvas brightness by a noise field: amount 0 = no change, 0.2 = ±20 % variation.
 // Pass `tint` to also shift the colour a little (warm/cool patches), `tintAmount` controls strength.
 export function applyNoise(canvas, opts = {}) {
-  const { amount = 0.15, period = 4, octaves = 4, seed = 1, persistence = 0.5, tint = null, tintAmount = 0 } = opts;
+  const { amount = 0.15, period = 4, octaves = 4, seed = 1, persistence = 0.5, tint = null, tintAmount = 0 } = opts;   // tintAmount: fraction of the tint vector (e.g. 0.3)
   const g = canvas.getContext('2d');
   const w = canvas.width, h = canvas.height;
   const img = g.getImageData(0, 0, w, h);
@@ -91,7 +91,7 @@ export function normalFromCanvas(canvas, { strength = 3, invert = false } = {}) 
     const l = (0.299 * src[p] + 0.587 * src[p + 1] + 0.114 * src[p + 2]) / 255;
     hgt[i] = invert ? 1 - l : l;
   }
-  const out = new canvas.constructor();
+  const out = document.createElement('canvas');
   out.width = w; out.height = h;
   const og = out.getContext('2d');
   const img = og.createImageData(w, h);
@@ -122,7 +122,7 @@ export function roughnessFromCanvas(canvas, { min = 0.75, max = 1, mix = 0.5, pe
   const w = canvas.width, h = canvas.height;
   const src = canvas.getContext('2d').getImageData(0, 0, w, h).data;
   const n = fbmGrid(w, h, { period, octaves, seed });
-  const out = new canvas.constructor();
+  const out = document.createElement('canvas');
   out.width = w; out.height = h;
   const og = out.getContext('2d');
   const img = og.createImageData(w, h);
