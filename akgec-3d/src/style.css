@@ -80,3 +80,21 @@ button.active { background: #3f8f5b; }
 body.touch #joystick, body.touch #touch-buttons { display: block; }
 body.touch #touch-buttons { display: flex; }
 body.touch #hud-keys { display: none; }
+
+/* ---- Landscape mobile app ---- */
+#rotate-hint {
+  position: fixed; inset: 0; z-index: 1000; display: none; flex-direction: column;
+  align-items: center; justify-content: center; gap: 18px; background: #0b1626; color: #fff;
+  text-align: center; padding: 24px; font-size: 17px;
+}
+#rotate-hint:not([hidden]) { display: flex; }
+#rotate-hint .rotate-icon {
+  width: 46px; height: 76px; border: 3px solid #fff; border-radius: 10px;
+  animation: spin-phone 2.4s ease-in-out infinite;
+}
+@keyframes spin-phone {
+  0%, 25% { transform: rotate(0deg); }
+  50%, 75% { transform: rotate(90deg); }
+  100% { transform: rotate(0deg); }
+}
+body.touch { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); box-sizing: border-box; }

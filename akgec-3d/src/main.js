@@ -1477,6 +1477,29 @@ const down = (...codes) => codes.some((c) => keys[c]);
 // touch input: joystick sets touchMove (x right, y forward); Run toggles touchRun
 const isTouch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
 if (isTouch) document.body.classList.add('touch');
+
+// ---- landscape phone app ----
+// Phones are used sideways: show a "turn your phone" card when held upright.
+const rotateHint = document.getElementById('rotate-hint');
+function updateOrientationHint() {
+  if (!rotateHint) return;
+  rotateHint.hidden = !(isTouch && innerHeight > innerWidth);
+}
+updateOrientationHint();
+window.addEventListener('resize', updateOrientationHint);
+// Lock to landscape once the user first taps (browsers only allow fullscreen and
+// orientation locks from a user gesture). Unsupported browsers just keep the hint.
+if (isTouch) {
+  window.addEventListener('pointerdown', async function lockLandscape() {
+    window.removeEventListener('pointerdown', lockLandscape);
+    try {
+      if (!document.fullscreenElement) await document.documentElement.requestFullscreen?.();
+      await screen.orientation?.lock?.('landscape');
+    } catch (err) {
+      console.info('Landscape lock not available:', err.message);
+    }
+  });
+}
 const touchMove = { x: 0, y: 0 };
 let touchRun = false;
 const WALK_SPEED = 2.2;   // m/s, normal walking pace
