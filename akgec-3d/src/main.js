@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BUILDINGS, ROADS, SPAWN, toX, toZ } from './buildings.js';
+import { buildBoundaryWalls } from './walls.js';
 import { OSM_TREES } from './osm-outlines.js';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -35,8 +36,8 @@ scene.fog = new THREE.Fog(DAY_SKY.clone(), 380, 950);
 
 // sky dome: gradient from a pale horizon to a deeper zenith, with a soft glow around the sun
 const skyUniforms = {
-  top: { value: new THREE.Color('#3f7fd0') },
-  horizon: { value: new THREE.Color('#e4f2ff') },
+  top: { value: new THREE.Color('#2f6fd6') },
+  horizon: { value: new THREE.Color('#f3e9d8') },
   sunDir: { value: new THREE.Vector3(120, 220, 80).normalize() },
 };
 const sky = new THREE.Mesh(
@@ -79,9 +80,9 @@ controls.maxDistance = 700;
 controls.update();
 
 // ---------------------------------------------------------------- lights
-const hemi = new THREE.HemisphereLight(0xffffff, 0x445533, 1.1);
+const hemi = new THREE.HemisphereLight(0xdfeeff, 0x4a5a36, 0.85);   // cooler sky fill, less flat
 scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xfff1d6, 2.2);
+const sun = new THREE.DirectionalLight(0xffe2b0, 2.5);   // warmer, stronger key light
 const SUN_OFFSET = new THREE.Vector3(120, 220, 80);   // direction the sun comes from
 sun.position.copy(SUN_OFFSET);
 scene.add(sun.target);
@@ -370,10 +371,27 @@ const box = (w, h, d, color, opts = {}) => {
 
 // ---------------------------------------------------------------- ground
 const groundMat = newSurface(cloneTex(lawnBase, 110, 110), 1, { color: '#ffffff' });
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(1100, 1100), groundMat);
-ground.rotation.x = -Math.PI / 2;
-ground.receiveShadow = true;
-scene.add(ground);
+// the amphitheatre is sunk below the lawn, so the lawn has a hole there
+const AMPHI_R = 21.6;     // outer radius of the seating
+const AMPHI_FLOOR = -1.55; // arena floor, below ground level
+{
+  const amphiB = BUILDINGS.find((b) => b.kind === 'amphi');
+  const shape = new THREE.Shape();
+  shape.moveTo(-550, -550); shape.lineTo(550, -550); shape.lineTo(550, 550); shape.lineTo(-550, 550); shape.closePath();
+  if (amphiB) {
+    const hole = new THREE.Path();
+    hole.absarc(amphiB.cx, -amphiB.cz, AMPHI_R, 0, Math.PI * 2, true);   // shape y = -world z
+    shape.holes.push(hole);
+  }
+  const geo = new THREE.ShapeGeometry(shape, 24);
+  const pos = geo.attributes.position, uv = geo.attributes.uv;
+  // same 0..1 texture mapping as the old 1100 m plane, so the lawn texture does not change
+  for (let i = 0; i < pos.count; i++) uv.setXY(i, (pos.getX(i) + 550) / 1100, (pos.getY(i) + 550) / 1100);
+  geo.rotateX(-Math.PI / 2);
+  const ground = new THREE.Mesh(geo, groundMat);
+  ground.receiveShadow = true;
+  scene.add(ground);
+}
 
 // ---------------------------------------------------------------- roads
 const roadMat = new THREE.MeshStandardMaterial({ color: '#3b3f45', roughness: 0.95 });
@@ -394,7 +412,7 @@ function segmentMesh(a, b, width, y, material) {
   const dx = b.x - a.x, dz = b.z - a.z;
   const len = Math.hypot(dx, dz);
   if (len < 0.01) return;
-  const m = new THREE.Mesh(new THREE.BoxGeometry(len + width, 0.12, width), material);
+  const m = new THREE.Mesh(new THREE.BoxGeometry(len, 0.12, width), material);   // exact length: no overhang at bends
   m.position.set((a.x + b.x) / 2, y, (a.z + b.z) / 2);
   m.rotation.y = -Math.atan2(dz, dx);   // box runs along +x; rotate it onto the segment
   m.receiveShadow = true;
@@ -403,6 +421,56 @@ function segmentMesh(a, b, width, y, material) {
 for (const r of ROADS) for (let i = 0; i + 1 < r.pts.length; i++) {
   if (r.cls === 'road') segmentMesh(r.pts[i], r.pts[i + 1], r.width, 0.06, roadSurface);
   else segmentMesh(r.pts[i], r.pts[i + 1], r.width, 0.045, pathSurface);
+}
+// round joint at every bend, so the outer corner of the trimmed segments is filled
+{
+  const joints = { road: [], path: [] };
+  for (const r of ROADS) {
+    const y = r.cls === 'road' ? 0.06 : 0.045;
+    for (let i = 1; i + 1 < r.pts.length; i++) {
+      const p = r.pts[i];
+      joints[r.cls === 'road' ? 'road' : 'path'].push(
+        new THREE.CircleGeometry(r.width / 2, 16).rotateX(-Math.PI / 2).translate(p.x, y + 0.061, p.z));   // top of the 0.12 m segment slab
+    }
+  }
+  for (const [key, mat] of [['road', roadSurface], ['path', pathSurface]]) {
+    if (!joints[key].length) continue;
+    const m = new THREE.Mesh(mergeGeometries(joints[key]), mat);
+    m.receiveShadow = true;
+    scene.add(m);
+  }
+}
+// concrete kerbs along both edges of every vehicle road, merged into one mesh
+{
+  const kerbParts = [];
+  for (const r of ROADS) {
+    if (r.cls !== 'road') continue;
+    for (let i = 0; i + 1 < r.pts.length; i++) {
+      const a = r.pts[i], b = r.pts[i + 1];
+      const dx = b.x - a.x, dz = b.z - a.z;
+      const len = Math.hypot(dx, dz);
+      if (len < 0.01) continue;
+      const ang = -Math.atan2(dz, dx);
+      const nx = -dz / len, nz = dx / len;          // unit normal to the segment
+      for (const side of [-1, 1]) {
+        const off = r.width / 2 + 0.25;
+        const g = new THREE.BoxGeometry(len + 0.3, 0.22, 0.5);   // small overlap closes the gap at bends
+        const m = new THREE.Matrix4().compose(
+          new THREE.Vector3((a.x + b.x) / 2 + nx * off * side, 0.11, (a.z + b.z) / 2 + nz * off * side),
+          new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ang),
+          new THREE.Vector3(1, 1, 1));
+        g.applyMatrix4(m);
+        kerbParts.push(g.toNonIndexed());
+      }
+    }
+  }
+  if (kerbParts.length) {
+    const kerbMesh = new THREE.Mesh(
+      mergeGeometries(kerbParts),
+      new THREE.MeshStandardMaterial({ color: '#c9c6bd', roughness: 0.9 }));
+    kerbMesh.castShadow = kerbMesh.receiveShadow = true;
+    scene.add(kerbMesh);
+  }
 }
 
 // ---------------------------------------------------------------- building facades
@@ -887,24 +955,53 @@ function addArc(b) {
   b.top = h;
 }
 
-// amphitheatre: stepped concentric seating rising outward, with a stage
+// one seating ring as a flat shape, with an opening (gapAngle +/- gapHalf) for the stairs
+function ringWithGap(ri, ro, gapAngle, gapHalf) {
+  const a0 = gapAngle + gapHalf, a1 = gapAngle - gapHalf + Math.PI * 2;
+  const s = new THREE.Shape();
+  s.moveTo(ro * Math.cos(a0), ro * Math.sin(a0));
+  s.absarc(0, 0, ro, a0, a1, false);
+  s.lineTo(ri * Math.cos(a1), ri * Math.sin(a1));
+  s.absarc(0, 0, ri, a1, a0, true);
+  s.closePath();
+  return s;
+}
+
+// amphitheatre: a sunken bowl. The arena floor is below ground; the seating rises outward from it
+// to just above the lawn, with a stairway down from the lawn on the stage side.
 function addAmphi(b) {
   const concrete = new THREE.MeshStandardMaterial({ color: '#c9c3b5', roughness: 0.9 });
   const seatA = new THREE.MeshStandardMaterial({ color: '#8c4a33', roughness: 0.8 });
   const group = new THREE.Group();
+  const STAIR_SIDE = -Math.PI / 2;          // shape angle -pi/2 is world +z: the stairs face +z
   for (let i = 0; i < 5; i++) {
-    const ri = 5 + i * 2.6, ro = ri + 2.6, hgt = 0.6 + i * 0.7;
-    const shape = new THREE.Shape();
-    shape.absarc(0, 0, ro, 0, Math.PI * 2, false);
-    const hole = new THREE.Path();
-    hole.absarc(0, 0, ri, 0, Math.PI * 2, true);
-    shape.holes.push(hole);
-    const geo = new THREE.ExtrudeGeometry(shape, { depth: hgt, bevelEnabled: false, curveSegments: 40 }).rotateX(-Math.PI / 2);
+    const ri = 5 + i * 2.6, ro = ri + 2.6;
+    const top = AMPHI_FLOOR + 0.36 * (i + 1);   // each row rises above the one in front of it
+    const shape = ringWithGap(ri, ro, STAIR_SIDE, 2.2 / ri);   // ~4.4 m wide opening
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: top - AMPHI_FLOOR, bevelEnabled: false, curveSegments: 40 })
+      .rotateX(-Math.PI / 2).translate(0, AMPHI_FLOOR, 0);
     const step = new THREE.Mesh(geo, [seatA, concrete]);
     step.castShadow = step.receiveShadow = true;
     group.add(step);
   }
-  const stage = box(10, 1.2, 5, 0, { color: '#9e9383' }); stage.position.set(0, 0.6, 0);
+  // arena floor, visible through the opening and inside the seating
+  const floorGeo = new THREE.CircleGeometry(AMPHI_R, 40).rotateX(-Math.PI / 2).translate(0, AMPHI_FLOOR, 0);
+  const floor = new THREE.Mesh(floorGeo, concrete);
+  floor.receiveShadow = true;
+  group.add(floor);
+  // stairs: eight treads, each 0.2 m down, from the lawn (first tread just above it) to the arena floor
+  const TREADS = 8, TREAD_D = 2.0, RISE = 0.2;
+  for (let k = 0; k < TREADS; k++) {
+    const top = 0.05 - RISE * k;
+    const zc = AMPHI_R - TREAD_D * (k + 0.5);
+    const tread = box(4.4, top - AMPHI_FLOOR, TREAD_D, '#c9c3b5');
+    tread.position.set(0, (top + AMPHI_FLOOR) / 2, zc);
+    tread.castShadow = tread.receiveShadow = true;
+    group.add(tread);
+  }
+  // stage: a low platform on the arena floor, at the foot of the stairs
+  const stage = box(10, 0.4, 5, '#9e9383');
+  stage.position.set(0, AMPHI_FLOOR + 0.2, 0);
   group.add(stage);
   group.position.set(b.cx, 0, b.cz);
   group.traverse((o) => { if (o.isMesh) { o.userData.building = b; pick.push(o); } });
@@ -943,8 +1040,10 @@ function nearRoad(x, z, pad) {
 // across the crown and is darker underneath. Three shared shapes, one shared material.
 const canopyBases = ['#3f7d3a', '#4e8f42', '#35703a'];
 function canopyCluster(base) {
+  // leaf clusters: a main crown with smaller lobes around it for a natural, irregular silhouette
   const lobes = [[0, 0, 0, 1.0], [0.75, 0.35, 0.25, 0.72], [-0.7, 0.25, -0.35, 0.78],
-    [0.15, 0.75, -0.55, 0.62], [-0.25, -0.25, 0.75, 0.66], [0.55, -0.05, -0.7, 0.6]];
+    [0.15, 0.75, -0.55, 0.62], [-0.25, -0.25, 0.75, 0.66], [0.55, -0.05, -0.7, 0.6],
+    [-0.95, -0.35, 0.45, 0.5], [0.9, -0.5, 0.7, 0.48], [0.1, 0.95, 0.6, 0.5], [-0.35, 0.6, -0.95, 0.46]];
   const parts = lobes.map(([x, y, z, r]) => {
     const g = lumpy(new THREE.IcosahedronGeometry(3.0 * r, 2));
     g.translate(x * 3.0, y * 3.0, z * 3.0);
@@ -963,7 +1062,22 @@ function canopyCluster(base) {
   return merged;
 }
 const trunkMat = new THREE.MeshStandardMaterial({ color: '#6b4a2b', roughness: 1 });
-const trunkGeo = new THREE.CylinderGeometry(0.25, 0.5, 4.0, 7);
+// tapered trunk with five branches that lean up and out; the tips are buried in the canopy
+const trunkGeo = (() => {
+  const parts = [new THREE.CylinderGeometry(0.2, 0.5, 4.4, 9, 3).translate(0, 2.2, 0)];
+  const branches = [
+    [[0, 2.0, 0], [1.6, 4.4, 0.8]], [[0, 2.2, 0], [-1.5, 4.6, 0.6]], [[0, 2.4, 0], [0.4, 5.0, -1.6]],
+    [[0, 2.6, 0], [-0.6, 5.4, 1.5]], [[0, 3.0, 0], [0.1, 5.8, 0.1]],
+  ];
+  for (const [a, b] of branches) {
+    const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b);
+    const dir = B.clone().sub(A), len = dir.length();
+    const g = new THREE.CylinderGeometry(0.05, 0.15, len, 6).translate(0, len / 2, 0);
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize()));
+    parts.push(g.translate(A.x, A.y, A.z));
+  }
+  return mergeGeometries(parts);
+})();
 const canopyGeos = canopyBases.map((b) => canopyCluster(b));
 const canopyMat = withSSS(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true }), { color: '#9be05a', strength: 0.6 });
 const treeSpecs = [];   // every tree, recorded here and turned into instanced meshes once all are placed
@@ -1022,7 +1136,7 @@ const OSM_TREE_ROWS = [
   const up = new THREE.Vector3(0, 1, 0);
   const fill = canopyGeos.map(() => 0);
   treeSpecs.forEach((t, i) => {
-    trunkInst.setMatrixAt(i, m4.compose(pos.set(t.x, 1.75, t.z), q.identity(), sc.set(1, 1, 1)));
+    trunkInst.setMatrixAt(i, m4.compose(pos.set(t.x, 0, t.z), q.setFromAxisAngle(up, t.ry), sc.setScalar(t.s)));
     const k = fill[t.v]++;
     canopyInst[t.v].setMatrixAt(k, m4.compose(pos.set(t.x, 5.2 * t.s, t.z), q.setFromAxisAngle(up, t.ry), sc.setScalar(t.s)));
   });
@@ -1041,7 +1155,10 @@ const OSM_TREE_ROWS = [
     if (nearRoad(x, z, 3) || inZone(x, z, 3)) continue;
     shrubs.push({ x, z, s: rand(0.6, 1.3), c: new THREE.Color().setHSL(rand(0.22, 0.3), rand(0.45, 0.6), rand(0.2, 0.36)) });
   }
-  const geo = new THREE.IcosahedronGeometry(0.9, 0);
+  // each shrub is three overlapping lobes, so it reads as a bush rather than a ball
+  const geo = mergeGeometries([
+    [0, 0.3, 0, 0.9], [0.55, 0.1, 0.3, 0.6], [-0.5, 0.05, -0.25, 0.65],
+  ].map(([x, y, z, r]) => new THREE.IcosahedronGeometry(r, 0).translate(x, y, z)));
   const mat = withSSS(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, flatShading: true }), { color: '#8fd06a', strength: 0.4 });
   const inst = new THREE.InstancedMesh(geo, mat, shrubs.length);
   inst.castShadow = inst.receiveShadow = true;
@@ -1125,22 +1242,58 @@ const segLen = (i, j) => Math.hypot(NODES[j].x - NODES[i].x, NODES[j].z - NODES[
 // ---------------------------------------------------------------- students
 const skinTones = ['#f1c9a5', '#d9a77c', '#b07a52', '#8d5a3b', '#e8b890'];
 const shirtColors = ['#2d6cdf', '#e4572e', '#17a589', '#f5b041', '#8e44ad', '#ffffff', '#222831', '#c0392b', '#1abc9c'];
-const bodyGeo = new THREE.CylinderGeometry(0.42, 0.5, 1.4, 8);
-const headGeo = new THREE.SphereGeometry(0.3, 10, 8);
-const legGeo = new THREE.BoxGeometry(0.28, 0.9, 0.28);
-const pantsMat = new THREE.MeshStandardMaterial({ color: '#2b3442', roughness: 0.9 });
-const headMats = skinTones.map((c) => withSSS(new THREE.MeshStandardMaterial({ color: c, roughness: 0.7 }), { color: '#ff7a4d', strength: 0.3 }));
+// Each student is built from separate parts (trousers, shoes, shirt, arms, hands, neck, head,
+// hair), coloured per part with vertex colours and merged into one mesh.
+const hairColors = ['#1e1410', '#2b1d12', '#4a3322', '#0f0c0a', '#6b4a2b'];
+const pantsColours = ['#2b3442', '#3d3a36', '#1f2a3a', '#4a4f5a', '#2a2a2e'];
+const studentMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
+function colourGeo(geo, hex) {
+  const g = geo.toNonIndexed();
+  const c = new THREE.Color(hex);
+  const n = g.attributes.position.count;
+  const col = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b], i * 3);
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return g;
+}
+// Body parts for one student. Limbs are built relative to their pivot (hip or shoulder)
+// so they can swing while walking; the torso, head and hair stay as one mesh.
+function studentParts(shirt, skin, hair, pants) {
+  const shoe = '#1d1d1f';
+  const leg = mergeGeometries([
+    colourGeo(new THREE.CylinderGeometry(0.14, 0.13, 0.95, 8).translate(0, -0.47, 0), pants),
+    colourGeo(new THREE.BoxGeometry(0.2, 0.12, 0.36).translate(0, -0.9, 0.04), shoe),
+  ]);
+  const arm = () => mergeGeometries([
+    colourGeo(new THREE.CylinderGeometry(0.1, 0.09, 0.9, 8).translate(0, -0.45, 0), shirt),
+    colourGeo(new THREE.SphereGeometry(0.09, 8, 6).translate(0, -0.95, 0), skin),
+  ]);
+  const body = mergeGeometries([
+    colourGeo(new THREE.CylinderGeometry(0.4, 0.42, 0.42, 10).translate(0, 1.02, 0), pants),   // hips
+    colourGeo(new THREE.CylinderGeometry(0.36, 0.42, 1.0, 10).translate(0, 1.6, 0), shirt),     // torso
+    colourGeo(new THREE.CylinderGeometry(0.12, 0.13, 0.22, 8).translate(0, 2.2, 0), skin),       // neck
+    colourGeo(new THREE.SphereGeometry(0.27, 12, 9).scale(1, 1.12, 0.95).translate(0, 2.5, 0), skin),
+    colourGeo(new THREE.SphereGeometry(0.29, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55).translate(0, 2.55, -0.02), hair),
+  ]);
+  return { body, leg, arm };
+}
 
 const walkers = [];
 const STUDENTS = 90;
 function makeStudent() {
   const g = new THREE.Group();
-  const shirt = new THREE.MeshStandardMaterial({ color: shirtColors[randInt(shirtColors.length)], roughness: 0.8 });
-  const body = new THREE.Mesh(bodyGeo, shirt); body.position.y = 1.6; body.castShadow = true;
-  const head = new THREE.Mesh(headGeo, headMats[randInt(headMats.length)]); head.position.y = 2.6; head.castShadow = true;
-  const l1 = new THREE.Mesh(legGeo, pantsMat); l1.position.set(-0.2, 0.45, 0);
-  const l2 = new THREE.Mesh(legGeo, pantsMat); l2.position.set(0.2, 0.45, 0);
-  g.add(body, head, l1, l2);
+  const p = studentParts(
+    shirtColors[randInt(shirtColors.length)],
+    skinTones[randInt(skinTones.length)],
+    hairColors[randInt(hairColors.length)],
+    pantsColours[randInt(pantsColours.length)]);
+  const add = (geo, parent) => { const m = new THREE.Mesh(geo, studentMat); m.castShadow = true; parent.add(m); return m; };
+  const limb = (x, y) => { const pv = new THREE.Group(); pv.position.set(x, y, 0); g.add(pv); return pv; };
+  const legL = limb(-0.2, 0.94), legR = limb(0.2, 0.94);
+  const armL = limb(-0.44, 1.82), armR = limb(0.44, 1.82);
+  add(p.leg, legL); add(p.leg, legR); const armGeo = p.arm(); add(armGeo, armL); add(armGeo, armR);
+  add(p.body, g);
+  g.userData.limbs = { legL, legR, armL, armR };
   g.scale.setScalar(0.62);   // ~1.8 m tall: the student model was built about twice person size
   g.rotation.order = 'YXZ';
   scene.add(g);
@@ -1170,6 +1323,11 @@ function enterBuilding(w) {
   w.timer = rand(3, 10);
   w.group.visible = false;
 }
+// turn an angle towards a target by a fraction k of the remaining difference (no snapping at corners)
+function turnAngle(cur, target, k) {
+  const d = Math.atan2(Math.sin(target - cur), Math.cos(target - cur));
+  return cur + d * k;
+}
 function updateWalker(w, dt) {
   const decay = Math.exp(-2 * dt); w.ox *= decay; w.oz *= decay;
   if (w.mode === 'inside') {
@@ -1189,10 +1347,32 @@ function updateWalker(w, dt) {
   const f = w.d / L;
   // walk on the pavement, 4.5 m to the side of the road centreline
   const nx = -(b.z - a.z) / L, nz = (b.x - a.x) / L;
-  const x = a.x + (b.x - a.x) * f + nx * 4.5;
-  const z = a.z + (b.z - a.z) * f + nz * 4.5;
-  w.group.position.set(x + w.ox, 0, z + w.oz);
-  w.group.rotation.y = -Math.atan2(b.z - a.z, b.x - a.x);
+  const cxl = a.x + (b.x - a.x) * f, czl = a.z + (b.z - a.z) * f;
+  // keep off buildings: try the pavement on this side, then the other side, then the centreline
+  const wallAt = (x, z) => solids.some((s) => x > s.minX - 0.5 && x < s.maxX + 0.5 && z > s.minZ - 0.5 && z < s.maxZ + 0.5);
+  let side = 4.5;
+  if (wallAt(cxl + nx * side, czl + nz * side)) side = -4.5;
+  if (wallAt(cxl + nx * side, czl + nz * side)) side = 0;
+  const x = cxl + nx * side;
+  const z = czl + nz * side;
+  // head turns smoothly into each new segment instead of snapping at corners
+  const target = -Math.atan2(b.z - a.z, b.x - a.x);
+  w.heading = w.heading === undefined ? target : turnAngle(w.heading, target, 1 - Math.exp(-10 * dt));
+  // gait: a small bob and roll that follow the distance walked, so the figure feels like it is stepping
+  w.gait = (w.gait ?? 0) + dt * w.speed * 4.2;
+  const step = Math.sin(w.gait);
+  // final push-out from any building, so side-steps and avoidance never leave a student inside a wall
+  const pos = { x: x + w.ox, z: z + w.oz };
+  resolve(pos, 0.45);
+  w.ox = pos.x - x; w.oz = pos.z - z;
+  w.group.position.set(pos.x, Math.abs(step) * 0.05, pos.z);
+  w.group.rotation.y = w.heading;
+  w.group.rotation.z = step * 0.03;
+  // arms and legs swing in opposite pairs
+  const { legL, legR, armL, armR } = w.group.userData.limbs;
+  const swing = step * 0.5;
+  legL.rotation.x = swing; legR.rotation.x = -swing;
+  armL.rotation.x = -swing * 0.6; armR.rotation.x = swing * 0.6;
 }
 // students start spread out
 walkers.forEach((w) => { w.node = randInt(NODES.length); });
@@ -1245,7 +1425,10 @@ function updateCar(c, dt) {
   // drive on the right-hand side of the lane (offset 1.8 m)
   const nx = -p.dz / p.len, nz = p.dx / p.len;
   c.mesh.position.set(p.x + nx * 1.8, 0, p.z + nz * 1.8);
-  c.mesh.rotation.y = -Math.atan2(p.dz, p.dx);
+  // turn smoothly through corners rather than snapping
+  const target = -Math.atan2(p.dz, p.dx);
+  c.heading = c.heading === undefined ? target : turnAngle(c.heading, target, 1 - Math.exp(-6 * dt));
+  c.mesh.rotation.y = c.heading;
 }
 
 // ---------------------------------------------------------------- environment (day / night)
@@ -1274,6 +1457,8 @@ const ui = {
   labels: document.getElementById('btn-labels'),
   reset: document.getElementById('btn-reset'),
   walk: document.getElementById('btn-walk'),
+  tour: document.getElementById('btn-tour'),
+  brief: document.getElementById('btn-brief'),
   list: document.getElementById('list'),
   info: document.getElementById('info'),
 };
@@ -1405,6 +1590,9 @@ fogBtn.onclick = () => {
 const fogSlider = document.getElementById('fog-density');
 fogSlider.oninput = () => { fogPass.uniforms.density.value = Number(fogSlider.value); };
 
+// boundary walls: girls' hostels, Faith Centre, and the whole campus, with openings
+buildBoundaryWalls({ BUILDINGS, ROADS, scene, solids });
+
 // sidebar list
 const TYPE_ORDER = ['Academic', 'Administration', 'Hostel', 'Food', 'Event', 'Facility', 'Staff', 'Sports', 'Plaza', 'Green space', 'Parking', 'Entrance'];
 const sorted = [...BUILDINGS].sort((a, b) => TYPE_ORDER.indexOf(a.type) - TYPE_ORDER.indexOf(b.type));
@@ -1443,6 +1631,51 @@ function flyToBuilding(b) {
 }
 controls.addEventListener('start', () => { fly = null; });
 
+// ---- presentation tour: flies through one building of each main type, with a caption
+const TOUR_TYPES = ['Entrance', 'Academic', 'Administration', 'Hostel', 'Food', 'Sports', 'Event'];
+const TOUR_STOP_MS = 6500;
+const tourCaption = document.getElementById('tour-caption');
+let tourStops = [];
+let tourIdx = 0;
+let tourTimer = null;
+function tourShow() {
+  const b = tourStops[tourIdx];
+  tourCaption.textContent = `${tourIdx + 1} / ${tourStops.length}   ${b.name} (${b.type})`;
+  tourCaption.hidden = false;
+  flyToBuilding(b);
+}
+function tourNext() {
+  tourIdx += 1;
+  if (tourIdx >= tourStops.length) return stopTour();
+  tourShow();
+  tourTimer = setTimeout(tourNext, TOUR_STOP_MS);
+}
+function startTour() {
+  if (game.walking) setWalking(false);
+  tourStops = TOUR_TYPES.map((t) => BUILDINGS.find((b) => b.type === t)).filter(Boolean);
+  if (!tourStops.length) return;
+  tourIdx = 0;
+  ui.tour.textContent = 'Stop tour';
+  ui.tour.classList.add('active');
+  tourShow();
+  tourTimer = setTimeout(tourNext, TOUR_STOP_MS);
+}
+function stopTour() {
+  clearTimeout(tourTimer);
+  tourTimer = null;
+  tourCaption.hidden = true;
+  ui.tour.textContent = 'Presentation tour';
+  ui.tour.classList.remove('active');
+}
+ui.tour.onclick = () => (tourTimer || !tourCaption.hidden ? stopTour() : startTour());
+// the user taking over the camera ends the tour
+controls.addEventListener('start', () => { if (tourTimer) stopTour(); });
+
+// ---- "About this model" brief
+const briefCard = document.getElementById('brief');
+ui.brief.onclick = () => { briefCard.hidden = !briefCard.hidden; };
+document.getElementById('brief-close').onclick = () => { briefCard.hidden = true; };
+
 // ---------------------------------------------------------------- picking
 const raycaster = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
@@ -1477,6 +1710,29 @@ const down = (...codes) => codes.some((c) => keys[c]);
 // touch input: joystick sets touchMove (x right, y forward); Run toggles touchRun
 const isTouch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
 if (isTouch) document.body.classList.add('touch');
+
+// ---- landscape phone app ----
+// Phones are used sideways: show a "turn your phone" card when held upright.
+const rotateHint = document.getElementById('rotate-hint');
+function updateOrientationHint() {
+  if (!rotateHint) return;
+  rotateHint.hidden = !(isTouch && innerHeight > innerWidth);
+}
+updateOrientationHint();
+window.addEventListener('resize', updateOrientationHint);
+// Lock to landscape once the user first taps (browsers only allow fullscreen and
+// orientation locks from a user gesture). Unsupported browsers just keep the hint.
+if (isTouch) {
+  window.addEventListener('pointerdown', async function lockLandscape() {
+    window.removeEventListener('pointerdown', lockLandscape);
+    try {
+      if (!document.fullscreenElement) await document.documentElement.requestFullscreen?.();
+      await screen.orientation?.lock?.('landscape');
+    } catch (err) {
+      console.info('Landscape lock not available:', err.message);
+    }
+  });
+}
 const touchMove = { x: 0, y: 0 };
 let touchRun = false;
 const WALK_SPEED = 2.2;   // m/s, normal walking pace
@@ -1899,26 +2155,34 @@ composer.addPass(new RenderPass(scene, camera));
 const fogPass = new ShaderPass(VolumetricFog);
 composer.addPass(fogPass);
 // bloom: only the brightest pixels (lit windows, lamps, the sun on water) glow
-const bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.5, 0.4, 1.5);
+const bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.38, 0.5, 0.92);   // threshold high: only lamps, windows and sun glints glow
 composer.addPass(bloomPass);
 // colour grading: saturation, contrast and a warm (day) to cool (night) tint, applied in linear light
 const gradePass = new ShaderPass({
   uniforms: {
     tDiffuse: { value: null },
-    saturation: { value: 1.03 },
-    contrast: { value: 1.02 },
-    tint: { value: new THREE.Vector3(1.03, 1.0, 0.95) },
+    saturation: { value: 1.14 },
+    contrast: { value: 1.1 },
+    tint: { value: new THREE.Vector3(1.04, 1.0, 0.94) },
+    vignette: { value: 0.28 },
   },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: `
-    uniform sampler2D tDiffuse; uniform float saturation; uniform float contrast; uniform vec3 tint;
+    uniform sampler2D tDiffuse; uniform float saturation; uniform float contrast; uniform vec3 tint; uniform float vignette;
     varying vec2 vUv;
     void main() {
       vec4 c = texture2D(tDiffuse, vUv);
       float l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
       vec3 col = mix(vec3(l), c.rgb, saturation);
       col = (col - 0.18) * contrast + 0.18;
-      gl_FragColor = vec4(max(col * tint, 0.0), c.a);
+      // split toning: warm highlights, cool shadows (golden-hour look)
+      float lum2 = dot(col, vec3(0.2126, 0.7152, 0.0722));
+      col *= mix(vec3(0.97, 0.99, 1.06), vec3(1.05, 1.0, 0.92), smoothstep(0.25, 0.8, lum2));
+      col = max(col * tint, 0.0);
+      // soft vignette draws the eye to the centre of the view
+      vec2 q = vUv - 0.5;
+      col *= 1.0 - vignette * dot(q, q) * 2.2;
+      gl_FragColor = vec4(col, c.a);
     }`,
 });
 composer.addPass(gradePass);
@@ -2105,9 +2369,12 @@ scene.traverse((o) => {
     m.onBeforeCompile = (shader, renderer) => {
       prevBefore?.(shader, renderer);
       Object.assign(shader.uniforms, RIM);
-      shader.fragmentShader = shader.fragmentShader
-        .replace('void main() {', RIM_UNIFORMS + 'void main() {')
-        .replace('#include <opaque_fragment>', RIM_BODY + '#include <opaque_fragment>');
+      // inject once per shader: a second patch would redeclare the uniforms and fail to compile
+      if (!shader.fragmentShader.includes('uniform float uAerialStrength;')) {
+        shader.fragmentShader = shader.fragmentShader
+          .replace('void main() {', RIM_UNIFORMS + 'void main() {')
+          .replace('#include <opaque_fragment>', RIM_BODY + '#include <opaque_fragment>');
+      }
     };
     m.customProgramCacheKey = () => (prevKey ? prevKey.call(m) : '') + '|rim';
     m.needsUpdate = true;

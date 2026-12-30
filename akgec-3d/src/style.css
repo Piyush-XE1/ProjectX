@@ -24,22 +24,32 @@ button.active { background: #3f8f5b; }
 #list small { color: #8ea3bf; margin-left: 6px; }
 .hint { font-size: 12px; color: #8ea3bf; line-height: 1.5; margin-top: 16px; }
 
-#info {
+#info, #brief {
   position: fixed; right: 16px; bottom: 16px; width: 300px; padding: 16px 18px; border-radius: 14px;
   background: rgba(12, 22, 38, 0.88); color: #e9f1fb; box-shadow: 0 8px 30px rgba(0,0,0,.35);
 }
-#info[hidden] { display: none; }
+#info[hidden], #brief[hidden], #tour-caption[hidden] { display: none; }
+#brief { left: 50%; top: 50%; bottom: auto; right: auto; transform: translate(-50%, -50%); width: min(460px, 92vw); max-height: 86vh; overflow: auto; }
+#brief h4 { margin: 12px 0 4px; font-size: 13px; color: #9fb4cf; text-transform: uppercase; letter-spacing: .06em; }
+#brief ul { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.5; }
+#brief #brief-close { position: absolute; right: 10px; top: 8px; }
+#brief p { font-size: 14px; line-height: 1.5; }
+#tour-caption {
+  position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 50;
+  padding: 10px 18px; border-radius: 12px; background: rgba(12, 22, 38, 0.85); color: #fff; font-size: 15px;
+  max-width: 90vw; text-align: center; pointer-events: none;
+}
 #info h3 { margin: 2px 0 10px; font-size: 18px; }
 #info .info-type { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: #7fd1a0; }
 #info dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0; font-size: 14px; }
 #info dt { color: #8ea3bf; }
 #info dd { margin: 0; }
 #info .note { font-size: 12px; color: #8ea3bf; margin: 12px 0 0; }
-#info-close { position: absolute; top: 8px; right: 8px; background: transparent; padding: 2px 8px; font-size: 20px; }
+#info-close, #brief-close { position: absolute; top: 8px; right: 8px; background: transparent; padding: 2px 8px; font-size: 20px; }
 
 #minimap {
-  position: fixed; top: 16px; right: 16px; width: 230px; height: 230px; z-index: 5;
-  border-radius: 22px; box-shadow: 0 8px 26px rgba(0,0,0,.5); pointer-events: none;
+  position: fixed; top: 16px; right: 16px; width: 173px; height: 173px; z-index: 5;
+  border-radius: 16px; box-shadow: 0 8px 26px rgba(0,0,0,.5); pointer-events: none;
 }
 
 .wide { grid-column: 1 / -1; background: #c62828; }
@@ -51,12 +61,12 @@ button.active { background: #3f8f5b; }
 
 #panel[hidden] { display: none; }
 #settings-btn {
-  position: fixed; top: 16px; left: 16px; z-index: 10; width: 46px; height: 46px; padding: 0;
-  border-radius: 14px; display: flex; align-items: center; justify-content: center;
+  position: fixed; top: 16px; left: 16px; z-index: 10; width: 35px; height: 35px; padding: 0;
+  border-radius: 11px; display: flex; align-items: center; justify-content: center;
   background: rgba(12, 22, 38, 0.82); box-shadow: 0 8px 24px rgba(0,0,0,.35);
 }
 #settings-btn:hover, #settings-btn.active { background: #2d4b78; }
-#settings-btn svg { width: 22px; height: 22px; fill: none; stroke: #e9f1fb; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#settings-btn svg { width: 17px; height: 17px; fill: none; stroke: #e9f1fb; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .slider { display: block; font-size: 13px; color: #9fb4cf; margin: 12px 0 4px; }
 .slider input { width: 100%; margin-top: 6px; }
 
@@ -80,3 +90,21 @@ button.active { background: #3f8f5b; }
 body.touch #joystick, body.touch #touch-buttons { display: block; }
 body.touch #touch-buttons { display: flex; }
 body.touch #hud-keys { display: none; }
+
+/* ---- Landscape mobile app ---- */
+#rotate-hint {
+  position: fixed; inset: 0; z-index: 1000; display: none; flex-direction: column;
+  align-items: center; justify-content: center; gap: 18px; background: #0b1626; color: #fff;
+  text-align: center; padding: 24px; font-size: 17px;
+}
+#rotate-hint:not([hidden]) { display: flex; }
+#rotate-hint .rotate-icon {
+  width: 46px; height: 76px; border: 3px solid #fff; border-radius: 10px;
+  animation: spin-phone 2.4s ease-in-out infinite;
+}
+@keyframes spin-phone {
+  0%, 25% { transform: rotate(0deg); }
+  50%, 75% { transform: rotate(90deg); }
+  100% { transform: rotate(0deg); }
+}
+body.touch { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); box-sizing: border-box; }

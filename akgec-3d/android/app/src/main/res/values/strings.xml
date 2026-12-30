@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">AKGEC 3D Campus</string>
+    <string name="title_activity_main">AKGEC 3D Campus</string>
+    <string name="package_name">com.akgec.campus3d</string>
+    <string name="custom_url_scheme">com.akgec.campus3d</string>
+</resources>

@@ -45,8 +45,8 @@ export const ROADS = [
   { id: 1240938610, cls: 'road', pts: [[28.6765833,77.4973730],[28.6778542,77.4994168],[28.6784511,77.5003789]] },
 ];
 
-// Gate: the north-western end of the AKGEC Road (OSM way 1161583851).
-export const GATE_LATLON = [28.6775929, 77.5005306];
+// Gate: the start of the road past the Library, TIFAC and the Main Block (OSM way 1088701009).
+export const GATE_LATLON = [28.6775512, 77.5004609];
 
 // Buildings and grounds as bounding boxes [minLat, minLon, maxLat, maxLon] (OSM bounds).
 // levels: OSM building:levels when tagged. kind: building | arc | field | lawn | court.
