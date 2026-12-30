@@ -2,6 +2,7 @@ import './style.css';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { BUILDINGS, ROADS, SPAWN, toX, toZ } from './buildings.js';
+import { OSM_TREES } from './osm-outlines.js';
 import { createMinimap } from './minimap.js';
 import { footprintPolygon, footprintRects } from './footprint.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
@@ -785,6 +786,9 @@ function addTree(x, z) {
     placed++;
   }
 }
+
+// individually mapped OSM trees (natural=tree): planted at their real positions
+for (const [la, lo] of OSM_TREES) addTree(toX(lo), toZ(la));
 
 // OSM tree rows (natural=tree_row), [lat, lon] polylines
 const OSM_TREE_ROWS = [
