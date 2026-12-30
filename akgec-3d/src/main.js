@@ -1010,6 +1010,31 @@ function addLibraryEntry(b, ring) {
   }
 }
 
+// Civil Lawn, from its photo: a brick footpath across the lawn and benches beside it
+function addCivilLawnDetail(b) {
+  const { cx, cz, w, d } = b;
+  pavedArea(cx, cz, w * 0.9, 3, 0.07);
+  const bench = new THREE.MeshStandardMaterial({ color: '#3b4a5c', roughness: 0.6, metalness: 0.2 });
+  const seat = new THREE.MeshStandardMaterial({ color: '#8a7a64', roughness: 0.8 });
+  for (const sx of [-0.3, 0.3]) {
+    for (const sz of [-1, 1]) {
+      const g = new THREE.Group();
+      const top = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.08, 0.6), seat);
+      top.position.y = 0.45;
+      const back = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.5, 0.06), bench);
+      back.position.set(0, 0.75, -0.3);
+      const legA = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.45, 0.5), bench);
+      legA.position.set(-0.9, 0.22, 0);
+      const legB = legA.clone();
+      legB.position.x = 0.9;
+      g.add(top, back, legA, legB);
+      g.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+      g.position.set(cx + sx * w, 0, cz + sz * 4);
+      scene.add(g);
+    }
+  }
+}
+
 function addBuilding(b) {
   const floors = b.floors ?? Math.max(1, Math.round((b.h ?? 10) / 3.6));
   const h = b.h ?? floors * 3.6;
@@ -1333,6 +1358,7 @@ for (const b of BUILDINGS) {
   else addZone(b);
   const top = (b.kind === 'building' || b.kind === 'arc') ? (b.h ?? b.floors * 3.6) : (b.kind === 'amphi' ? 4 : 0);
   if (b.id === 'faith') addFaithRoof(b, top);
+  if (b.id === 'civil-lawn') addCivilLawnDetail(b);
   if (b.name) {
     const label = makeLabel(b.name);
     label.position.set(b.cx, top + 9, b.cz);
