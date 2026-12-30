@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BUILDINGS, ROADS, SPAWN, toX, toZ } from './buildings.js';
+import { buildBoundaryWalls } from './walls.js';
 import { OSM_TREES } from './osm-outlines.js';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -1578,6 +1579,9 @@ fogBtn.onclick = () => {
 };
 const fogSlider = document.getElementById('fog-density');
 fogSlider.oninput = () => { fogPass.uniforms.density.value = Number(fogSlider.value); };
+
+// boundary walls: girls' hostels, Faith Centre, and the whole campus, with openings
+buildBoundaryWalls({ BUILDINGS, ROADS, scene, solids });
 
 // sidebar list
 const TYPE_ORDER = ['Academic', 'Administration', 'Hostel', 'Food', 'Event', 'Facility', 'Staff', 'Sports', 'Plaza', 'Green space', 'Parking', 'Entrance'];
