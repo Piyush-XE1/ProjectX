@@ -11,9 +11,12 @@
     "preview": "vite preview --host 0.0.0.0 --port 4173"
   },
   "dependencies": {
+    "@capacitor/android": "^6.2.4",
+    "@capacitor/core": "^6.2.4",
     "three": "^0.160.0"
   },
   "devDependencies": {
+    "@capacitor/cli": "^6.2.4",
     "sharp": "^0.33.5",
     "vite": "^5.4.21"
   }
