@@ -1213,7 +1213,6 @@ const ui = {
   walk: document.getElementById('btn-walk'),
   list: document.getElementById('list'),
   info: document.getElementById('info'),
-  stats: document.getElementById('stats'),
 };
 let paused = false;
 const SPEEDS = [1, 3, 6];
@@ -1817,7 +1816,6 @@ const trafficView = () => cars.map((c) => ({ x: c.mesh.position.x, z: c.mesh.pos
 
 // ---------------------------------------------------------------- loop
 const clock = new THREE.Clock();
-let statsTimer = 0;
 const easeInOut = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
 
 function frame() {
@@ -1883,15 +1881,6 @@ function frame() {
     });
   }
 
-  statsTimer += dt;
-  if (statsTimer > 0.4) {
-    statsTimer = 0;
-    const inside = walkers.filter((w) => w.mode === 'inside').length;
-    ui.stats.innerHTML =
-      `Students walking: <b>${STUDENTS - inside}</b><br>` +
-      `Inside buildings: <b>${inside}</b><br>` +
-      `Vehicles on roads: <b>${cars.length}</b>`;
-  }
 }
 renderer.setAnimationLoop(frame);
 
