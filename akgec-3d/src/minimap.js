@@ -9,7 +9,7 @@ const ORIGIN = 500;          // base map covers world [-500, 500] on both axes
 const EXTENT = 1000;
 const BASE_PX = 2000;
 const K = BASE_PX / EXTENT;  // base-map pixels per metre
-const CSS_SIZE = 230;        // minimap size on screen (CSS px)
+const CSS_SIZE = 173;        // minimap size on screen (CSS px)
 
 const GRASS = ['#4f7a38', '#6b9a4c', '#7fae5e', '#557f3c', '#8a7a4e', '#5a8741'];
 const ROOF = '#a9583f';
