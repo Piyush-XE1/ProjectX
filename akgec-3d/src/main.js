@@ -790,15 +790,17 @@ function nearRoad(x, z, pad) {
 }
 const trunkMat = new THREE.MeshStandardMaterial({ color: '#6b4a2b', roughness: 1 });
 const canopyColors = ['#3f7d3a', '#4e8f42', '#2f6b33', '#5a9a48'];
+// shared geometry and materials: one of each for all trees (performance), sized per tree by scale
+const trunkGeo = new THREE.CylinderGeometry(0.35, 0.5, 3.5, 6);
+const canopyGeos = [0, 1, 2].map(() => lumpy(new THREE.IcosahedronGeometry(3.2, 2)));
+const canopyMats = canopyColors.map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9, flatShading: true }));
 function addTree(x, z) {
   const g = new THREE.Group();
-  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.5, 3.5, 6), trunkMat);
+  const trunk = new THREE.Mesh(trunkGeo, trunkMat);
   trunk.position.y = 1.75; trunk.castShadow = true;
   const s = rand(0.9, 1.4);
-  const canopy = new THREE.Mesh(
-    lumpy(new THREE.IcosahedronGeometry(3.2 * s, 2)),
-    new THREE.MeshStandardMaterial({ color: canopyColors[randInt(canopyColors.length)], roughness: 0.9, flatShading: true })
-  );
+  const canopy = new THREE.Mesh(canopyGeos[randInt(canopyGeos.length)], canopyMats[randInt(canopyMats.length)]);
+  canopy.scale.setScalar(s);
   canopy.position.y = 5.2 * s; canopy.castShadow = true;
   g.add(trunk, canopy);
   g.position.set(x, 0, z);
