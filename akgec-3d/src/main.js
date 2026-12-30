@@ -1289,6 +1289,7 @@ function makeHuman() {
 }
 const playerModel = makeHuman();
 playerModel.visible = false;
+scene.add(playerModel);   // the walking visitor (hidden until walk mode starts)
 const player = { x: 60, z: -14, vx: 0, vz: 0, legPhase: 0 };
 
 // a car parked by the main gate (static, you can't drive it)
