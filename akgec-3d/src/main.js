@@ -968,6 +968,48 @@ function addConcreteFrame(b, floors, h) {
   }
 }
 
+// Central Library entry on the Main Block, from the sideview photo: a projecting concrete canopy,
+// an arched dark doorway and steps. Placed on the outline edge that faces the spawn point (the gate side).
+function addLibraryEntry(b, ring) {
+  const cx = ring.reduce((t, p) => t + p[0], 0) / ring.length;
+  const cz = ring.reduce((t, p) => t + p[1], 0) / ring.length;
+  let best = null, bestDot = -Infinity;
+  for (let i = 0; i < ring.length; i++) {
+    const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % ring.length];
+    const dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz);
+    if (L < 6) continue;
+    let nx = -dz / L, nz = dx / L;
+    const mx = (ax + bx) / 2, mz = (az + bz) / 2;
+    if ((mx - cx) * nx + (mz - cz) * nz < 0) { nx = -nx; nz = -nz; }
+    const dot = nx * (SPAWN.x - mx) + nz * (SPAWN.z - mz);
+    if (dot > bestDot) { bestDot = dot; best = { mx, mz, nx, nz, dx, dz, L }; }
+  }
+  if (!best) return;
+  const { mx, mz, nx, nz, dx, dz, L } = best;
+  const ang = Math.atan2(-dz, dx);
+  const concrete = new THREE.MeshStandardMaterial({ color: '#8e9091', roughness: 0.9 });
+  const dark = new THREE.MeshStandardMaterial({ color: '#2a2622', roughness: 0.6 });
+  const brick = new THREE.MeshStandardMaterial({ color: '#8a3d2b', roughness: 0.85 });
+  const place = (geo, x, y, z, mat) => {
+    geo.rotateY(ang);
+    geo.translate(x, y, z);
+    const m = new THREE.Mesh(geo, mat);
+    m.castShadow = m.receiveShadow = true;
+    scene.add(m);
+  };
+  // canopy: a slab over the entry, 3 m out from the facade
+  place(new THREE.BoxGeometry(7, 0.4, 3), mx + nx * 1.5, 3.6, mz + nz * 1.5, concrete);
+  // brick surround with a dark arched doorway (a box and a half-cylinder top)
+  place(new THREE.BoxGeometry(4.2, 3.2, 0.5), mx + nx * 0.25, 1.6, mz + nz * 0.25, brick);
+  place(new THREE.BoxGeometry(2.6, 2.4, 0.3), mx + nx * 0.5, 1.2, mz + nz * 0.5, dark);
+  const arch = new THREE.CylinderGeometry(1.3, 1.3, 0.3, 12, 1, false, 0, Math.PI).rotateX(Math.PI / 2);
+  place(arch, mx + nx * 0.5, 2.4, mz + nz * 0.5, dark);
+  // steps up to the entry
+  for (let k = 0; k < 3; k++) {
+    place(new THREE.BoxGeometry(4.2, 0.2, 0.6), mx + nx * (1.2 + 0.6 * k), 0.1 + 0.2 * k, mz + nz * (1.2 + 0.6 * k), concrete);
+  }
+}
+
 function addBuilding(b) {
   const floors = b.floors ?? Math.max(1, Math.round((b.h ?? 10) / 3.6));
   const h = b.h ?? floors * 3.6;
@@ -986,6 +1028,7 @@ function addBuilding(b) {
     const mesh = new THREE.Mesh(geo, [roofM, wallM]);   // groups: 0 = roof, 1 = walls
     if (b.photo === 'cs') addStackedBalconies(b, floors, h);
     if (b.photo === 'admin') addConcreteFrame(b, floors, h);
+    if (b.photo === 'admin') addLibraryEntry(b, footprintPolygon(b));
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.userData.building = b;
     scene.add(mesh);
