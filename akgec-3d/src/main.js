@@ -1810,17 +1810,21 @@ function makeHuman() {
   };
   const pivot = (x, y, z) => { const p = new THREE.Group(); p.position.set(x, y, z); return p; };
 
-  // legs: hip pivot -> thigh + shin + shoe
+  // legs: hip -> knee -> ankle -> shoe. Thigh 0.44 m, shin 0.41 m, ankle 0.07 m off the floor
+  const LEG_T = 0.44, LEG_S = 0.41;
   const makeLeg = (x) => {
     const hip = pivot(x, 0.92, 0);
-    hip.add(m(new THREE.CapsuleGeometry(0.075, 0.5, 4, 10), trousers, 0, -0.36, 0));
-    const knee = pivot(0, -0.72, 0);
-    knee.add(m(new THREE.CapsuleGeometry(0.065, 0.46, 4, 10), trousers, 0, -0.3, 0));
-    knee.add(m(new THREE.BoxGeometry(0.13, 0.08, 0.26), shoe, 0, -0.6, 0.05));
+    hip.add(m(new THREE.CapsuleGeometry(0.075, LEG_T - 0.15, 4, 10), trousers, 0, -LEG_T / 2, 0));
+    const knee = pivot(0, -LEG_T, 0);
+    knee.add(m(new THREE.CapsuleGeometry(0.065, LEG_S - 0.14, 4, 10), trousers, 0, -LEG_S / 2, 0));
+    const ankle = pivot(0, -LEG_S, 0);
+    ankle.add(m(new THREE.BoxGeometry(0.13, 0.08, 0.26), shoe, 0, -0.04, 0.05));
+    knee.add(ankle);
     hip.add(knee);
+    hip.userData = { knee, ankle };
     return hip;
   };
-  // arms: shoulder pivot -> upper arm + forearm + hand
+  // arms: shoulder pivot -> upper arm + elbow -> forearm + hand
   const makeArm = (x) => {
     const sh = pivot(x, 1.42, 0);
     sh.add(m(new THREE.CapsuleGeometry(0.055, 0.22, 4, 8), shirt, 0, -0.16, 0));
@@ -1828,6 +1832,7 @@ function makeHuman() {
     el.add(m(new THREE.CapsuleGeometry(0.045, 0.2, 4, 8), skin, 0, -0.14, 0));
     el.add(m(new THREE.SphereGeometry(0.052, 10, 8), skin, 0, -0.3, 0));
     sh.add(el);
+    sh.userData = { elbow: el };
     return sh;
   };
 
@@ -1858,7 +1863,7 @@ function makeHuman() {
   head.add(m(new THREE.BoxGeometry(0.06, 0.012, 0.01), dark, 0, -0.07, 0.115));
 
   g.add(legL, legR, pelvis, torso, neck, head, armL, armR);
-  g.userData = { legL, legR, armL, armR, head, torso };
+  g.userData = { legL, legR, armL, armR, head, torso, pelvis, neck };
   return g;
 }
 const playerModel = makeHuman();
@@ -1967,20 +1972,110 @@ function walkPlayer(dt) {
     diff = Math.atan2(Math.sin(diff), Math.cos(diff));
     playerModel.rotation.y += diff * (1 - Math.exp(-12 * dt));
   }
-  player.legPhase += dt * sp * 2.2;
-  const { legL, legR, armL, armR } = playerModel.userData;
-  const moving = sp > 0.1 ? 1 : 0;
-  const swing = Math.sin(player.legPhase) * (0.4 + 0.25 * Math.min(1, sp / RUN_SPEED)) * moving;
-  legL.rotation.x = swing;
-  legR.rotation.x = -swing;
-  armL.rotation.x = -swing * 0.7;
-  armR.rotation.x = swing * 0.7;
-  // small body bob and breathing so the figure never looks frozen
-  const bob = moving ? Math.abs(Math.sin(player.legPhase)) * 0.03 : 0;
-  playerModel.userData.torso.position.y = 1.34 + bob;
-  playerModel.userData.head.position.y = 1.76 + bob;
-  playerModel.userData.head.rotation.y = Math.sin(performance.now() * 0.0007) * 0.05;
+  animateHuman(dt, sp);
   playerModel.position.set(player.x, 0, player.z);
+}
+
+// ---------------------------------------------------------------- player gait
+// Feet are planted by two-bone IK: a foot stays still on the floor while its leg is in stance,
+// and only lifts in swing. Heel strikes first and the toe leaves last (heel-to-toe). The body
+// counter-rotates the shoulders against the hips, leans into turns, lags the head and torso
+// behind the body, and the arms swing from the shoulder with the follow-through lagging the legs.
+const LEG_T = 0.44, LEG_S = 0.41, ANKLE_H = 0.07, HIP_H = 0.92;
+const smooth01 = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+function solveLeg(fz, fy) {
+  // hip-local foot target (z forward, y up) -> forward angles of thigh and shin (0 = straight down)
+  const D0 = Math.hypot(fz, fy);
+  const D = Math.min(Math.max(D0, 0.05), (LEG_T + LEG_S) * 0.998);
+  const base = Math.atan2(fz, -fy);
+  const cosA = (LEG_T * LEG_T + D * D - LEG_S * LEG_S) / (2 * LEG_T * D);
+  const alpha = Math.acos(Math.max(-1, Math.min(1, cosA)));
+  const a = base + alpha;                        // thigh: knee forward
+  const kz = LEG_T * Math.sin(a), ky = -LEG_T * Math.cos(a);
+  const s = Math.atan2(fz - kz, -(fy - ky));     // shin: knee to foot
+  return { a, s };
+}
+// foot path for one leg at gait phase p (0..1): z forward from hip, lift, and foot pitch (toe down +)
+function footAt(p, S, lift) {
+  if (p < 0.6) {
+    const u = p / 0.6;
+    return { z: 0.3 * S - p * S, y: 0, pitch: -0.25 + 0.8 * smooth01(u) };
+  }
+  const u = (p - 0.6) / 0.4;
+  return { z: -0.3 * S + u * 0.6 * S, y: lift * Math.sin(Math.PI * u), pitch: 0.55 - 0.8 * smooth01(u) };
+}
+function animateHuman(dt, sp) {
+  const M = playerModel.userData;
+  const g = (M.gait ??= { cycle: 0, w: 0, run: 0, lean: 0, yawRate: 0, lastYaw: playerModel.rotation.y, torsoYaw: 0, torsoLean: 0, headYaw: 0 });
+  // blend between standing and walking/running so nothing snaps
+  g.w += (Math.min(1, sp / 0.5) - g.w) * (1 - Math.exp(-8 * dt));
+  g.run += (Math.min(1, Math.max(0, (sp - 2.6) / 1.4)) - g.run) * (1 - Math.exp(-5 * dt));
+  const S = 0.55 + 0.2 * sp;                     // stride length grows with speed
+  g.cycle += (sp / S) * dt;                      // gait cycles per second
+  const cyc = g.cycle;
+  const w = g.w;
+  // hips drop slightly as the stride widens so both feet can reach the floor
+  const SS = S * w + 0.15 * (1 - w);
+  const reach = (LEG_T + LEG_S) * 0.995;
+  const hipH = Math.min(HIP_H, ANKLE_H + Math.sqrt(Math.max(0.01, reach * reach - (0.3 * SS) ** 2)));
+  const dh = hipH - HIP_H;
+  const lift = 0.1 + 0.05 * Math.min(1, sp / 5);
+
+  // yaw rate and lean into turns (springy, so the torso and clothes lag)
+  let dy = playerModel.rotation.y - g.lastYaw;
+  dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+  g.lastYaw = playerModel.rotation.y;
+  const yawRate = dy / Math.max(dt, 1e-4);
+  g.yawRate += (yawRate - g.yawRate) * (1 - Math.exp(-10 * dt));
+  const leanTarget = Math.max(-0.16, Math.min(0.16, -g.yawRate * Math.min(sp, 4) * 0.03)) * w;
+  g.lean += (leanTarget - g.lean) * (1 - Math.exp(-6 * dt));
+
+  // legs: IK to the foot path, with heel-to-toe pitch
+  const legs = [[M.legL, 0], [M.legR, 0.5]];
+  for (const [hip, off] of legs) {
+    const p = (cyc + off) - Math.floor(cyc + off);
+    const f = footAt(p, SS, lift * w);
+    const restZ = 0, restY = 0;
+    const fz = restZ + (f.z - restZ) * w;
+    const fy = ANKLE_H - hipH + (restY + f.y * w);
+    const pitch = f.pitch * w;
+    const { a, s } = solveLeg(fz, fy);
+    hip.rotation.x = -a;
+    hip.userData.knee.rotation.x = a - s;
+    hip.userData.ankle.rotation.x = pitch + s;
+  }
+
+  // pelvis and shoulders: hips turn with the lead leg, shoulders counter-rotate
+  const sw = Math.sin(2 * Math.PI * cyc);
+  M.pelvis.rotation.y = sw * 0.07 * w;
+  M.pelvis.rotation.z = -sw * 0.025 * w;
+  g.torsoYaw += (-M.pelvis.rotation.y * 1.6 - g.torsoYaw) * (1 - Math.exp(-5 * dt));
+  M.torso.rotation.y = g.torsoYaw;
+  M.torso.rotation.z = g.lean;
+  M.torso.rotation.x = -0.14 * g.run;            // forward lean when running
+  M.pelvis.position.y = 1.0 + dh;
+  M.torso.position.y = 1.34 + dh;
+  M.neck.position.y = 1.6 + dh;
+
+  // head lags the torso (hair and collar follow behind)
+  g.headYaw += (-g.torsoYaw * 0.6 - g.headYaw) * (1 - Math.exp(-3 * dt));
+  const bob = Math.abs(sw) * 0.02 * w;
+  M.head.position.y = 1.76 + dh + bob;
+  M.head.rotation.y = g.headYaw + Math.sin(performance.now() * 0.0007) * 0.04 * (1 - w);
+  M.head.rotation.x = -M.torso.rotation.x * 0.5;
+
+  // arms: swing from the shoulder, the opposite leg, with a lag so the motion runs down the body
+  const lag = 0.06;
+  const armL = M.armL, armR = M.armR;
+  armL.position.y = 1.42 + dh; armR.position.y = 1.42 + dh;
+  armL.rotation.x = Math.sin(2 * Math.PI * (cyc + 0.5 - lag)) * 0.5 * w - 0.08 * g.run;
+  armR.rotation.x = Math.sin(2 * Math.PI * (cyc - lag)) * 0.5 * w - 0.08 * g.run;
+  armL.rotation.y = -g.torsoYaw * 0.6; armR.rotation.y = -g.torsoYaw * 0.6;
+  const elbow = -0.3 - 0.35 * g.run;
+  armL.userData.elbow.rotation.x = elbow * w + (-0.12) * (1 - w);
+  armR.userData.elbow.rotation.x = elbow * w + (-0.12) * (1 - w);
+  M.legL.position.y = M.legR.position.y = HIP_H + dh;
+  M.legL.position.x = -0.11; M.legR.position.x = 0.11;
 }
 
 // students step aside when you walk close, then return to their route
