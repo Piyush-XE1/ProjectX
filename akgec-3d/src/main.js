@@ -1,7 +1,7 @@
 import './style.css';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { BUILDINGS, LANES_X, LANES_Z } from './buildings.js';
+import { BUILDINGS, ROADS, SPAWN } from './buildings.js';
 import { createMinimap } from './minimap.js';
 import { footprintPolygon, footprintRects } from './footprint.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
@@ -27,7 +27,7 @@ scene.background = DAY_SKY.clone();
 scene.fog = new THREE.Fog(DAY_SKY.clone(), 380, 950);
 
 const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.5, 2000);
-const HOME_POS = new THREE.Vector3(-230, 170, 250);
+const HOME_POS = new THREE.Vector3(-330, 280, 360);
 const HOME_TARGET = new THREE.Vector3(0, 0, -20);
 camera.position.copy(HOME_POS);
 
@@ -46,7 +46,7 @@ const sun = new THREE.DirectionalLight(0xfff1d6, 2.2);
 sun.position.set(120, 220, 80);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -260, right: 260, top: 260, bottom: -260, near: 10, far: 800 });
+Object.assign(sun.shadow.camera, { left: -520, right: 520, top: 520, bottom: -520, near: 10, far: 1400 });
 sun.shadow.camera.updateProjectionMatrix();
 sun.shadow.bias = -0.0005;
 scene.add(sun);
@@ -194,8 +194,8 @@ const box = (w, h, d, color, opts = {}) => {
 };
 
 // ---------------------------------------------------------------- ground
-const groundMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, map: cloneTex(lawnBase, 42, 42) });
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(420, 420), groundMat);
+const groundMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, map: cloneTex(lawnBase, 110, 110) });
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(1100, 1100), groundMat);
 ground.rotation.x = -Math.PI / 2;
 ground.receiveShadow = true;
 scene.add(ground);
@@ -212,24 +212,22 @@ function roadBox(x1, z1, x2, z2, width = 7) {
   m.receiveShadow = true;
   scene.add(m);
 }
-const ZMIN = LANES_Z[0], ZMAX = LANES_Z.at(-1), XMIN = LANES_X[0], XMAX = LANES_X.at(-1);
-LANES_X.forEach((x) => roadBox(x, ZMIN, x, ZMAX));
-LANES_Z.forEach((z) => roadBox(XMIN, z, XMAX, z));
-roadBox(-150, ZMIN, -150, -172);          // entrance road to main gate
-// brick-paved footpaths along the roads
-for (const x of LANES_X) pavedArea(x, (ZMIN + ZMAX) / 2, 10.5, ZMAX - ZMIN + 10.5, 0.04);
-for (const z of LANES_Z) pavedArea((XMIN + XMAX) / 2, z, XMAX - XMIN + 10.5, 10.5, 0.045);
-pavedArea(-150, -148.5, 10.5, 47, 0.04);
-
-// lane centre dashes
-const dashMat = new THREE.MeshBasicMaterial({ color: '#e8e8e8' });
-for (const x of LANES_X) for (let z = ZMIN + 6; z < ZMAX - 6; z += 12) {
-  const d = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.14, 4), dashMat);
-  d.position.set(x, 0.07, z); scene.add(d);
+// road and footpath surfaces follow the OSM polylines (one box per segment)
+const roadSurface = new THREE.MeshStandardMaterial({ map: asphaltBase, roughness: 0.95 });
+const pathSurface = new THREE.MeshStandardMaterial({ map: paveBase, roughness: 0.9 });
+function segmentMesh(a, b, width, y, material) {
+  const dx = b.x - a.x, dz = b.z - a.z;
+  const len = Math.hypot(dx, dz);
+  if (len < 0.01) return;
+  const m = new THREE.Mesh(new THREE.BoxGeometry(len + width, 0.12, width), material);
+  m.position.set((a.x + b.x) / 2, y, (a.z + b.z) / 2);
+  m.rotation.y = -Math.atan2(dz, dx);   // box runs along +x; rotate it onto the segment
+  m.receiveShadow = true;
+  scene.add(m);
 }
-for (const z of LANES_Z) for (let x = XMIN + 6; x < XMAX - 6; x += 12) {
-  const d = new THREE.Mesh(new THREE.BoxGeometry(4, 0.14, 0.4), dashMat);
-  d.position.set(x, 0.07, z); scene.add(d);
+for (const r of ROADS) for (let i = 0; i + 1 < r.pts.length; i++) {
+  if (r.cls === 'road') segmentMesh(r.pts[i], r.pts[i + 1], r.width, 0.06, roadSurface);
+  else segmentMesh(r.pts[i], r.pts[i + 1], r.width, 0.045, pathSurface);
 }
 
 // ---------------------------------------------------------------- building facades
@@ -600,13 +598,25 @@ for (const b of BUILDINGS) {
   else if (b.kind === 'amphi') addAmphi(b);
   else addZone(b);
   const top = (b.kind === 'building' || b.kind === 'arc') ? (b.h ?? b.floors * 3.6) : (b.kind === 'amphi' ? 4 : 0);
-  const label = makeLabel(b.name);
-  label.position.set(b.cx, top + 9, b.cz);
-  labelGroup.add(label);
-  b.labelSprite = label;
+  if (b.name) {
+    const label = makeLabel(b.name);
+    label.position.set(b.cx, top + 9, b.cz);
+    labelGroup.add(label);
+    b.labelSprite = label;
+  }
 }
 
 // ---------------------------------------------------------------- trees
+// distance check against every road and footpath polyline (true if within width/2 + pad)
+function nearRoad(x, z, pad) {
+  for (const r of ROADS) for (let i = 0; i + 1 < r.pts.length; i++) {
+    const a = r.pts[i], b = r.pts[i + 1];
+    const dx = b.x - a.x, dz = b.z - a.z;
+    const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1)));
+    if (Math.hypot(a.x + dx * t - x, a.z + dz * t - z) < r.width / 2 + pad) return true;
+  }
+  return false;
+}
 const trunkMat = new THREE.MeshStandardMaterial({ color: '#6b4a2b', roughness: 1 });
 const canopyColors = ['#3f7d3a', '#4e8f42', '#2f6b33', '#5a9a48'];
 function addTree(x, z) {
@@ -630,41 +640,53 @@ function addTree(x, z) {
     const hw = b.w / 2 + pad, hd = b.d / 2 + pad;
     return Math.abs(x - b.cx) < hw && Math.abs(z - b.cz) < hd;
   });
-  const nearLane = (x, z) =>
-    LANES_X.some((lx) => Math.abs(x - lx) < 7) || LANES_Z.some((lz) => Math.abs(z - lz) < 7);
-  for (let i = 0; i < 1200 && placed < 240; i++) {
-    const x = rand(-185, 185), z = rand(-185, 150);
-    if (nearLane(x, z) || inZone(x, z, 3)) continue;
-    if (Math.hypot(x, z) < 22) continue;   // keep the plaza clear
+  for (let i = 0; i < 6000 && placed < 700; i++) {
+    const x = rand(-370, 350), z = rand(-320, 280);
+    if (nearRoad(x, z, 3) || inZone(x, z, 3)) continue;
     addTree(x, z);
     placed++;
   }
 }
 
 // ---------------------------------------------------------------- street lamps
-for (let ix = 0; ix < LANES_X.length; ix++) for (let iz = 0; iz < LANES_Z.length; iz++) {
-  const x = LANES_X[ix] + 4, z = LANES_Z[iz] + 4;
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 7, 6), new THREE.MeshStandardMaterial({ color: '#333' }));
-  pole.position.set(x, 3.5, z);
-  const bulb = new THREE.Mesh(
-    new THREE.SphereGeometry(0.5, 8, 6),
-    new THREE.MeshStandardMaterial({ color: '#fff7d6', emissive: '#ffd27a', emissiveIntensity: 0 })
-  );
-  bulb.position.set(x, 7.2, z);
-  scene.add(pole, bulb);
-  lampBulbs.push(bulb.material);
+{
+  let travelled = 0, next = 12.5;   // distance along the road network, lamps every 25 m
+  for (const r of ROADS) {
+    if (r.cls !== 'road') continue;
+    for (let i = 0; i + 1 < r.pts.length; i++) {
+      const a = r.pts[i], b = r.pts[i + 1];
+      const len = Math.hypot(b.x - a.x, b.z - a.z);
+      const ux = (b.x - a.x) / len, uz = (b.z - a.z) / len;
+      for (; next < travelled + len; next += 25) {
+        const s = next - travelled;
+        const x = a.x + ux * s + uz * 4.5, z = a.z + uz * s - ux * 4.5;
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 7, 6), new THREE.MeshStandardMaterial({ color: '#333' }));
+        pole.position.set(x, 3.5, z);
+        const bulb = new THREE.Mesh(
+          new THREE.SphereGeometry(0.5, 8, 6),
+          new THREE.MeshStandardMaterial({ color: '#fff7d6', emissive: '#ffd27a', emissiveIntensity: 0 })
+        );
+        bulb.position.set(x, 7.2, z);
+        scene.add(pole, bulb);
+        lampBulbs.push(bulb.material);
+      }
+      travelled += len;
+    }
+  }
 }
 
 // ---------------------------------------------------------------- pedestrian navigation graph
 const NODES = [];
-for (let ix = 0; ix < LANES_X.length; ix++) for (let iz = 0; iz < LANES_Z.length; iz++) {
-  NODES.push({ x: LANES_X[ix], z: LANES_Z[iz], nbrs: [] });
+const nodeIndex = new Map();
+function nodeAt(x, z) {
+  const key = `${Math.round(x * 2)},${Math.round(z * 2)}`;   // merge points within ~0.5 m
+  let i = nodeIndex.get(key);
+  if (i === undefined) { i = NODES.length; NODES.push({ x, z, nbrs: [] }); nodeIndex.set(key, i); }
+  return i;
 }
-const idx = (ix, iz) => ix * LANES_Z.length + iz;
-for (let ix = 0; ix < LANES_X.length; ix++) for (let iz = 0; iz < LANES_Z.length; iz++) {
-  const a = idx(ix, iz);
-  if (ix + 1 < LANES_X.length) { const b = idx(ix + 1, iz); NODES[a].nbrs.push(b); NODES[b].nbrs.push(a); }
-  if (iz + 1 < LANES_Z.length) { const b = idx(ix, iz + 1); NODES[a].nbrs.push(b); NODES[b].nbrs.push(a); }
+for (const r of ROADS) for (let i = 0; i + 1 < r.pts.length; i++) {
+  const a = nodeAt(r.pts[i].x, r.pts[i].z), b = nodeAt(r.pts[i + 1].x, r.pts[i + 1].z);
+  if (a !== b && !NODES[a].nbrs.includes(b)) { NODES[a].nbrs.push(b); NODES[b].nbrs.push(a); }
 }
 function nearestNode(x, z) {
   let best = 0, bd = Infinity;
@@ -767,14 +789,6 @@ function updateWalker(w, dt) {
 walkers.forEach((w) => { w.node = randInt(NODES.length); });
 
 // ---------------------------------------------------------------- vehicles on ring roads
-function perimeter(ix0, ix1, iz0, iz1) {
-  const pts = [];
-  for (let ix = ix0; ix <= ix1; ix++) pts.push([LANES_X[ix], LANES_Z[iz0]]);
-  for (let iz = iz0 + 1; iz <= iz1; iz++) pts.push([LANES_X[ix1], LANES_Z[iz]]);
-  for (let ix = ix1 - 1; ix >= ix0; ix--) pts.push([LANES_X[ix], LANES_Z[iz1]]);
-  for (let iz = iz1 - 1; iz > iz0; iz--) pts.push([LANES_X[ix0], LANES_Z[iz]]);
-  return pts;
-}
 function makeLoop(pts) {
   const segs = []; let total = 0;
   for (let i = 0; i < pts.length; i++) {
@@ -799,9 +813,16 @@ function loopPoint(loop, s) {
   }
   return null;
 }
-const loops = [makeLoop(perimeter(0, 5, 0, 5)), makeLoop(perimeter(1, 4, 1, 4))];
+// cars drive out and back along the longest vehicle roads (no dead ends in the model)
+const polyLength = (pts) => pts.reduce((t, p, i) => (i ? t + Math.hypot(p.x - pts[i - 1].x, p.z - pts[i - 1].z) : 0), 0);
+const driveRoads = ROADS.filter((r) => r.cls === 'road' && r.pts.length >= 3)
+  .sort((a, b) => polyLength(b.pts) - polyLength(a.pts)).slice(0, 3);
+const loops = driveRoads.map((r) => {
+  const pts = r.pts.map((p) => [p.x, p.z]);
+  return makeLoop([...pts, ...pts.slice(1, -1).reverse()]);
+});
 const cars = [];
-for (const [li, n] of [[0, 7], [1, 4]]) {
+for (const [li, n] of [[0, 6], [1, 4], [2, 3]]) {
   for (let i = 0; i < n; i++) {
     const car = makeCar(carPalette[randInt(carPalette.length)]);
     scene.add(car);
@@ -1044,10 +1065,11 @@ const player = { x: 60, z: -14, vx: 0, vz: 0, legPhase: 0 };
 
 // a car parked by the main gate (static, you can't drive it)
 const parkedCar = makeCar('#e53935');
-parkedCar.position.set(-146, 0, -140);
-parkedCar.rotation.y = -Math.PI / 2;
+const carX = SPAWN.x + SPAWN.toGate.z * 6, carZ = SPAWN.z - SPAWN.toGate.x * 6;
+parkedCar.position.set(carX, 0, carZ);
+parkedCar.rotation.y = -Math.atan2(SPAWN.toGate.z, SPAWN.toGate.x);   // car runs along the road
 scene.add(parkedCar);
-circles.push({ x: -146, z: -140, r: 2.1 });
+circles.push({ x: carX, z: carZ, r: 2.1 });
 
 window.addEventListener('keydown', (e) => {
   keys[e.code] = true;
@@ -1170,10 +1192,11 @@ function setWalking(on) {
   playerModel.visible = on;
   if (on) {
     ui.info.hidden = true;
-    // start just inside the main gate (gate is at z=-165), facing it, camera behind
-    player.x = -150; player.z = -152; player.vx = 0; player.vz = 0;
-    game.camYaw = 0;
-    playerModel.rotation.y = Math.PI;
+    // start just inside the main gate, facing it, camera behind
+    player.x = SPAWN.x; player.z = SPAWN.z; player.vx = 0; player.vz = 0;
+    // camera sits behind the player (away from the gate), the figure faces the gate
+    game.camYaw = Math.atan2(-SPAWN.toGate.x, -SPAWN.toGate.z);
+    playerModel.rotation.y = Math.atan2(SPAWN.toGate.x, SPAWN.toGate.z);
     playerModel.position.set(player.x, 0, player.z);
   } else {
     flyTo(HOME_POS, HOME_TARGET);
@@ -1318,7 +1341,7 @@ attachDepth();
 
 // ---------------------------------------------------------------- minimap
 const drawMinimap = createMinimap(document.getElementById('minimap'), {
-  BUILDINGS, LANES_X, LANES_Z, trees: circles.filter((c) => c.tree),
+  BUILDINGS, ROADS, trees: circles.filter((c) => c.tree),
 });
 const trafficView = () => cars.map((c) => ({ x: c.mesh.position.x, z: c.mesh.position.z }));
 

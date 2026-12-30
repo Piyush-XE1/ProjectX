@@ -5,9 +5,9 @@
 
 import { footprintPolygon } from './footprint.js';
 
-const ORIGIN = 210;          // base map covers world [-210, 210] on both axes
-const EXTENT = 420;
-const BASE_PX = 1400;
+const ORIGIN = 500;          // base map covers world [-500, 500] on both axes
+const EXTENT = 1000;
+const BASE_PX = 2000;
 const K = BASE_PX / EXTENT;  // base-map pixels per metre
 const CSS_SIZE = 230;        // minimap size on screen (CSS px)
 
@@ -17,7 +17,7 @@ const ROOF_EDGE = '#6e3a2a';
 const rnd = (a, b) => a + Math.random() * (b - a);
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
-function drawBase(g, { BUILDINGS, LANES_X, LANES_Z, trees }) {
+function drawBase(g, { BUILDINGS, ROADS, trees }) {
   const M = (x, z) => [(x + ORIGIN) * K, (z + ORIGIN) * K];
   // filled rectangle in world metres (centre + size)
   const R = (cx, cz, w, d, color) => {
@@ -39,19 +39,18 @@ function drawBase(g, { BUILDINGS, LANES_X, LANES_Z, trees }) {
     g.fillRect(rnd(0, BASE_PX), rnd(0, BASE_PX), rnd(2, 6), rnd(2, 6));
   }
 
-  const zMin = LANES_Z[0], zMax = LANES_Z.at(-1);
-  const xMin = LANES_X[0], xMax = LANES_X.at(-1);
-
-  // footpaths (light band) then asphalt on top
-  for (const x of LANES_X) R(x, (zMin + zMax) / 2, 10.5, zMax - zMin + 10.5, '#b9b4a6');
-  for (const z of LANES_Z) R((xMin + xMax) / 2, z, xMax - xMin + 10.5, 10.5, '#b9b4a6');
-  R(-150, -148.5, 10.5, 47, '#b9b4a6');
-  for (const x of LANES_X) R(x, (zMin + zMax) / 2, 7, zMax - zMin, '#3f4349');
-  for (const z of LANES_Z) R((xMin + xMax) / 2, z, xMax - xMin, 7, '#3f4349');
-  R(-150, -148.5, 7, 47, '#3f4349');
-  // lane markings
-  for (const x of LANES_X) for (let z = zMin + 6; z < zMax - 6; z += 12) R(x, z, 0.4, 4, '#ececec');
-  for (const z of LANES_Z) for (let x = xMin + 6; x < xMax - 6; x += 12) R(x, z, 4, 0.4, '#ececec');
+  // roads and footpaths follow the OSM polylines (footpaths first, asphalt on top)
+  const stroke = (pts, widthM, color) => {
+    g.beginPath();
+    pts.forEach((p, i) => { const [u, v] = M(p.x, p.z); i ? g.lineTo(u, v) : g.moveTo(u, v); });
+    g.lineWidth = widthM * K;
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    g.strokeStyle = color;
+    g.stroke();
+  };
+  for (const r of ROADS) if (r.cls === 'path') stroke(r.pts, 2.6, '#b9b4a6');
+  for (const r of ROADS) if (r.cls === 'road') stroke(r.pts, 6, '#3f4349');
 
   // filled polygon in world metres (used for U and L footprints)
   const polyFill = (pts, color, dx = 0, dz = 0) => {
