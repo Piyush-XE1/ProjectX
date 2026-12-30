@@ -1274,6 +1274,8 @@ const ui = {
   labels: document.getElementById('btn-labels'),
   reset: document.getElementById('btn-reset'),
   walk: document.getElementById('btn-walk'),
+  tour: document.getElementById('btn-tour'),
+  brief: document.getElementById('btn-brief'),
   list: document.getElementById('list'),
   info: document.getElementById('info'),
 };
@@ -1442,6 +1444,51 @@ function flyToBuilding(b) {
   flyTo(target.clone().addScaledVector(dir, dist), target);
 }
 controls.addEventListener('start', () => { fly = null; });
+
+// ---- presentation tour: flies through one building of each main type, with a caption
+const TOUR_TYPES = ['Entrance', 'Academic', 'Administration', 'Hostel', 'Food', 'Sports', 'Event'];
+const TOUR_STOP_MS = 6500;
+const tourCaption = document.getElementById('tour-caption');
+let tourStops = [];
+let tourIdx = 0;
+let tourTimer = null;
+function tourShow() {
+  const b = tourStops[tourIdx];
+  tourCaption.textContent = `${tourIdx + 1} / ${tourStops.length}   ${b.name} (${b.type})`;
+  tourCaption.hidden = false;
+  flyToBuilding(b);
+}
+function tourNext() {
+  tourIdx += 1;
+  if (tourIdx >= tourStops.length) return stopTour();
+  tourShow();
+  tourTimer = setTimeout(tourNext, TOUR_STOP_MS);
+}
+function startTour() {
+  if (game.walking) setWalking(false);
+  tourStops = TOUR_TYPES.map((t) => BUILDINGS.find((b) => b.type === t)).filter(Boolean);
+  if (!tourStops.length) return;
+  tourIdx = 0;
+  ui.tour.textContent = 'Stop tour';
+  ui.tour.classList.add('active');
+  tourShow();
+  tourTimer = setTimeout(tourNext, TOUR_STOP_MS);
+}
+function stopTour() {
+  clearTimeout(tourTimer);
+  tourTimer = null;
+  tourCaption.hidden = true;
+  ui.tour.textContent = 'Presentation tour';
+  ui.tour.classList.remove('active');
+}
+ui.tour.onclick = () => (tourTimer || !tourCaption.hidden ? stopTour() : startTour());
+// the user taking over the camera ends the tour
+controls.addEventListener('start', () => { if (tourTimer) stopTour(); });
+
+// ---- "About this model" brief
+const briefCard = document.getElementById('brief');
+ui.brief.onclick = () => { briefCard.hidden = !briefCard.hidden; };
+document.getElementById('brief-close').onclick = () => { briefCard.hidden = true; };
 
 // ---------------------------------------------------------------- picking
 const raycaster = new THREE.Raycaster();

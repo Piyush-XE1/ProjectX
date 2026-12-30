@@ -24,18 +24,28 @@ button.active { background: #3f8f5b; }
 #list small { color: #8ea3bf; margin-left: 6px; }
 .hint { font-size: 12px; color: #8ea3bf; line-height: 1.5; margin-top: 16px; }
 
-#info {
+#info, #brief {
   position: fixed; right: 16px; bottom: 16px; width: 300px; padding: 16px 18px; border-radius: 14px;
   background: rgba(12, 22, 38, 0.88); color: #e9f1fb; box-shadow: 0 8px 30px rgba(0,0,0,.35);
 }
-#info[hidden] { display: none; }
+#info[hidden], #brief[hidden], #tour-caption[hidden] { display: none; }
+#brief { left: 50%; top: 50%; bottom: auto; right: auto; transform: translate(-50%, -50%); width: min(460px, 92vw); max-height: 86vh; overflow: auto; }
+#brief h4 { margin: 12px 0 4px; font-size: 13px; color: #9fb4cf; text-transform: uppercase; letter-spacing: .06em; }
+#brief ul { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.5; }
+#brief #brief-close { position: absolute; right: 10px; top: 8px; }
+#brief p { font-size: 14px; line-height: 1.5; }
+#tour-caption {
+  position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 50;
+  padding: 10px 18px; border-radius: 12px; background: rgba(12, 22, 38, 0.85); color: #fff; font-size: 15px;
+  max-width: 90vw; text-align: center; pointer-events: none;
+}
 #info h3 { margin: 2px 0 10px; font-size: 18px; }
 #info .info-type { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: #7fd1a0; }
 #info dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0; font-size: 14px; }
 #info dt { color: #8ea3bf; }
 #info dd { margin: 0; }
 #info .note { font-size: 12px; color: #8ea3bf; margin: 12px 0 0; }
-#info-close { position: absolute; top: 8px; right: 8px; background: transparent; padding: 2px 8px; font-size: 20px; }
+#info-close, #brief-close { position: absolute; top: 8px; right: 8px; background: transparent; padding: 2px 8px; font-size: 20px; }
 
 #minimap {
   position: fixed; top: 16px; right: 16px; width: 230px; height: 230px; z-index: 5;

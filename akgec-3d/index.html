@@ -32,9 +32,11 @@
 
     <aside id="panel" hidden>
       <h1>AKGEC Campus</h1>
-      <p class="sub">Interactive 3D simulation &middot; stylised layout</p>
+      <p class="sub">Draft for survey approval &middot; stylised layout</p>
 
       <div class="controls">
+        <button id="btn-tour" class="wide">Presentation tour</button>
+        <button id="btn-brief" class="wide">About this model</button>
         <button id="btn-walk" class="wide">Walk around campus</button>
         <button id="btn-time">Night mode</button>
         <button id="btn-pause">Pause people</button>
@@ -59,6 +61,27 @@
       </p>
     </aside>
 
+    <section id="brief" hidden>
+      <button id="brief-close" aria-label="Close">&times;</button>
+      <div class="info-type">Draft for survey approval</div>
+      <h3>AKGEC campus: 3D model</h3>
+      <p>An interactive, stylised 3D model of the AKGEC campus. It shows the layout, road network, building blocks, parking and green spaces, and is intended to support planning and a proper on-ground survey.</p>
+      <h4>What is in the model now</h4>
+      <ul>
+        <li>Building footprints and approximate heights, from public map data</li>
+        <li>Roads, walkways, parking, lawns and gates</li>
+        <li>Day and night views, a walk-through mode and a minimap</li>
+      </ul>
+      <h4>Measurements requested</h4>
+      <ul>
+        <li>Building heights, floor counts and roof types</li>
+        <li>Building footprints and entry points</li>
+        <li>Road and walkway widths, parking capacity</li>
+        <li>Lawn, paving and open-space areas</li>
+      </ul>
+      <p class="note">Map data &copy; OpenStreetMap contributors (ODbL). All positions and sizes are estimates until surveyed.</p>
+    </section>
+
     <section id="info" hidden>
       <button id="info-close" aria-label="Close">&times;</button>
       <div class="info-type" id="info-type"></div>
@@ -66,9 +89,12 @@
       <dl>
         <dt>Floors</dt><dd id="info-floors"></dd>
         <dt>Footprint</dt><dd id="info-size"></dd>
+        <dt>Survey</dt><dd>Estimated from OpenStreetMap. Not yet measured on site.</dd>
       </dl>
       <p class="note">Stylised model. Positions and sizes are illustrative.</p>
     </section>
+
+    <div id="tour-caption" hidden></div>
 
     <div id="hud">
       <div id="hud-keys">WASD walk &middot; Shift to run &middot; drag to look &middot; scroll to zoom &middot; E to inspect &middot; Esc to stop</div>
