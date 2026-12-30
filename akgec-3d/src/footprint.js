@@ -7,6 +7,7 @@ const DEFAULT_NOTCH_W = 0.5, DEFAULT_NOTCH_D = 0.45;
 
 // Outline as [x, z] points in world coordinates, or null for a plain rectangle.
 export function footprintPolygon(b) {
+  if (b.poly) return b.poly;                  // real outline (OSM)
   if (!b.shape) return null;
   const x0 = b.cx - b.w / 2, x1 = b.cx + b.w / 2;
   const z0 = b.cz - b.d / 2, z1 = b.cz + b.d / 2;
@@ -24,6 +25,7 @@ export function footprintPolygon(b) {
 
 // Rectangles that together cover the footprint (used for walking collisions).
 export function footprintRects(b) {
+  if (b.poly) return polygonRects(b.poly);
   const x0 = b.cx - b.w / 2, x1 = b.cx + b.w / 2;
   const z0 = b.cz - b.d / 2, z1 = b.cz + b.d / 2;
   if (!b.shape) return [{ minX: x0, maxX: x1, minZ: z0, maxZ: z1 }];
@@ -41,4 +43,24 @@ export function footprintRects(b) {
     { minX: x0, maxX: nx0, minZ: z0, maxZ: z1 },
     { minX: nx0, maxX: x1, minZ: nz1, maxZ: z1 },
   ];
+}
+
+// Split a polygon into axis-aligned rectangles (one per horizontal band between vertices).
+// Exact for the polygon: no vertex lies inside a band, so each band's edge crossings are fixed.
+function polygonRects(poly) {
+  const zs = [...new Set(poly.map((p) => p[1]))].sort((a, b) => a - b);
+  const rects = [];
+  for (let i = 0; i + 1 < zs.length; i++) {
+    const za = zs[i], zb = zs[i + 1], zm = (za + zb) / 2;
+    const xs = [];
+    for (let k = 0; k < poly.length; k++) {
+      const [ax, az] = poly[k], [bx, bz] = poly[(k + 1) % poly.length];
+      if ((az > zm) !== (bz > zm)) xs.push(ax + ((zm - az) * (bx - ax)) / (bz - az));
+    }
+    xs.sort((a, b) => a - b);
+    for (let j = 0; j + 1 < xs.length; j += 2) {
+      if (xs[j + 1] - xs[j] > 0.05) rects.push({ minX: xs[j], maxX: xs[j + 1], minZ: za, maxZ: zb });
+    }
+  }
+  return rects;
 }

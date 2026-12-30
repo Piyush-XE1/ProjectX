@@ -3,6 +3,7 @@
 // bounding boxes, so buildings are rectangles. Names follow the Google Maps labels
 // where OSM has none. Units are metres. x = east, z = south (north is -z).
 import { REF, ROADS as RAW_ROADS, BLOCKS, POINTS, GATE_LATLON } from './campus-data.js';
+import { OSM_OUTLINES } from './osm-outlines.js';
 
 const K_LAT = 111000;                                   // metres per degree of latitude
 const K_LON = 111320 * Math.cos((REF.lat * Math.PI) / 180); // metres per degree of longitude
@@ -36,8 +37,18 @@ const GATE_AZ = (gateNearPt.x - gateEndPt.x) / gateLen;
 // Kinds: building | arc (curved lecture theatre) | amphi | field | lawn | court | gate
 export const BUILDINGS = [
   ...BLOCKS.map((blk) => {
-    const r = rectOf(blk.b);
     const kind = blk.kind ?? 'building';
+    // real OSM outline where we have one; otherwise the bounding-box rectangle
+    const ring = OSM_OUTLINES[blk.id];
+    let r, poly;
+    if (ring) {
+      poly = ring.map(([lat, lon]) => [toX(lon), toZ(lat)]);
+      const xs = poly.map((p) => p[0]), zs = poly.map((p) => p[1]);
+      const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+      r = { cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, w: Math.max(6, x1 - x0), d: Math.max(6, z1 - z0) };
+    } else {
+      r = rectOf(blk.b);
+    }
     return {
       id: blk.id,
       name: blk.name,
@@ -45,6 +56,7 @@ export const BUILDINGS = [
       type: blk.type ?? (kind === 'building' ? 'Academic' : 'Green space'),
       photo: blk.photo,
       ...r,
+      ...(poly ? { poly } : {}),
       floors: blk.levels ?? DEFAULT_FLOORS[blk.type] ?? 3,
     };
   }),

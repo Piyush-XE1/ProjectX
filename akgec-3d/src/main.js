@@ -529,8 +529,8 @@ function addBuilding(b) {
   const h = b.h ?? floors * 3.6;
   const color = b.color ?? TYPE_COLORS[b.type] ?? '#e0ddd5';
   const tex = facadeTextures(color, b.facade);
-  if (b.shape) {
-    // U / L footprints: extrude the outline (same materials as the box version)
+  if (b.shape || b.poly) {
+    // U / L / OSM footprints: extrude the outline (same materials as the box version)
     const roofM = new THREE.MeshStandardMaterial({ color: '#7d838b', roughness: 1 });
     const wallM = b.photo ? photoWall(b.photo) : facadeMaterial(tex, 1, h, floors);
     // ExtrudeGeometry UVs: u runs along the outline, v runs up the extrusion depth (= height)
