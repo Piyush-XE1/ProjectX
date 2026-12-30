@@ -5,6 +5,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { BUILDINGS, ROADS, SPAWN, toX, toZ } from './buildings.js';
 import { OSM_TREES } from './osm-outlines.js';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { applyNoise, normalFromCanvas, roughnessFromCanvas } from './noise.js';
 import { createMinimap } from './minimap.js';
 import { footprintPolygon, footprintRects } from './footprint.js';
@@ -1920,6 +1921,50 @@ function frame() {
   }
 
 }
+// ---------------------------------------------------------------- rim light and reflections
+// Reflections: a neutral studio environment, applied at low strength so surfaces pick up soft highlights
+// and sheen without changing their colour much.
+{
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+}
+// Fresnel rim: surfaces brighten at grazing view angles (edges of roofs, walls and trees read more clearly).
+const RIM = {
+  uRimColor: { value: new THREE.Color('#cfe6ff') },
+  uRimStrength: { value: 0.22 },
+  uRimPower: { value: 3.0 },
+};
+const RIM_UNIFORMS = `
+uniform vec3 uRimColor;
+uniform float uRimStrength;
+uniform float uRimPower;
+`;
+const RIM_BODY = `
+{
+  float rimF = 1.0 - saturate( dot( normalize( normal ), normalize( vViewPosition ) ) );
+  outgoingLight += uRimColor * pow( rimF, uRimPower ) * uRimStrength;
+}
+`;
+scene.traverse((o) => {
+  if (!o.isMesh) return;
+  for (const m of [].concat(o.material)) {
+    if (!m.isMeshStandardMaterial || m.userData.rimPatched) continue;   // shared materials: patch once
+    m.userData.rimPatched = true;
+    m.envMapIntensity = 0.35;
+    // chain onto any existing patch (SSS) and cache key, then add the rim
+    const prevBefore = m.onBeforeCompile;
+    const prevKey = m.customProgramCacheKey;
+    m.onBeforeCompile = (shader, renderer) => {
+      prevBefore?.(shader, renderer);
+      Object.assign(shader.uniforms, RIM);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('void main() {', RIM_UNIFORMS + 'void main() {')
+        .replace('#include <opaque_fragment>', RIM_BODY + '#include <opaque_fragment>');
+    };
+    m.customProgramCacheKey = () => (prevKey ? prevKey.call(m) : '') + '|rim';
+    m.needsUpdate = true;
+  }
+});
 renderer.setAnimationLoop(frame);
 
 window.addEventListener('resize', () => {
