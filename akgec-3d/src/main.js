@@ -90,6 +90,33 @@ sun.shadow.camera.updateProjectionMatrix();
 sun.shadow.bias = -0.0005;
 scene.add(sun);
 
+// ---------------------------------------------------------------- subsurface scattering (cheap, no extra pass)
+// Light passes softly around the terminator, and light arriving from behind a surface (through leaves,
+// petals, skin) picks up a tint. Only the materials passed through withSSS get this; the rest of the scene is unchanged.
+const SSS_CHUNK = `
+uniform float uSSSWrap;
+uniform vec3 uSSSColor;
+uniform float uSSSStrength;
+` + THREE.ShaderChunk.lights_physical_pars_fragment
+  .replace(
+    'float dotNL = saturate( dot( geometryNormal, directLight.direction ) );',
+    'float ndlRaw = dot( geometryNormal, directLight.direction );\n\tfloat dotNL = saturate( ( ndlRaw + uSSSWrap ) / ( 1.0 + uSSSWrap ) );'
+  )
+  .replace(
+    'reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );',
+    'reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );\n\treflectedLight.directDiffuse += directLight.color * uSSSColor * uSSSStrength * saturate( -ndlRaw ) * BRDF_Lambert( material.diffuseColor );'
+  );
+function withSSS(mat, { color = '#ffffff', strength = 0.4, wrap = 0.3 } = {}) {
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uSSSColor = { value: new THREE.Color(color) };
+    shader.uniforms.uSSSStrength = { value: strength };
+    shader.uniforms.uSSSWrap = { value: wrap };
+    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_pars_fragment>', SSS_CHUNK);
+  };
+  mat.customProgramCacheKey = () => `sss-${color}-${strength}-${wrap}`;
+  return mat;
+}
+
 // ---------------------------------------------------------------- helpers
 const lerp = (a, b, t) => a + (b - a) * t;
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -252,7 +279,7 @@ function pavedArea(cx, cz, w, d, y) {
   scene.add(m);
 }
 // topiary: rows of rounded shrubs around lawns (as in the photos)
-const hedgeMat = new THREE.MeshStandardMaterial({ color: '#2f6b2a', roughness: 1, flatShading: true });
+const hedgeMat = withSSS(new THREE.MeshStandardMaterial({ color: '#2f6b2a', roughness: 1, flatShading: true }), { color: '#8fd06a', strength: 0.45 });
 const hedgeGeo = new THREE.IcosahedronGeometry(0.85, 1);
 function hedgeRect(cx, cz, w, d) {
   const ix = w / 2 - 1.5, iz = d / 2 - 1.5, step = 2.6;
@@ -879,7 +906,7 @@ function canopyCluster(base) {
 const trunkMat = new THREE.MeshStandardMaterial({ color: '#6b4a2b', roughness: 1 });
 const trunkGeo = new THREE.CylinderGeometry(0.25, 0.5, 4.0, 7);
 const canopyGeos = canopyBases.map((b) => canopyCluster(b));
-const canopyMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true });
+const canopyMat = withSSS(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true }), { color: '#9be05a', strength: 0.6 });
 function addTree(x, z) {
   const g = new THREE.Group();
   const trunk = new THREE.Mesh(trunkGeo, trunkMat);
@@ -1002,7 +1029,7 @@ const bodyGeo = new THREE.CylinderGeometry(0.42, 0.5, 1.4, 8);
 const headGeo = new THREE.SphereGeometry(0.3, 10, 8);
 const legGeo = new THREE.BoxGeometry(0.28, 0.9, 0.28);
 const pantsMat = new THREE.MeshStandardMaterial({ color: '#2b3442', roughness: 0.9 });
-const headMats = skinTones.map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.7 }));
+const headMats = skinTones.map((c) => withSSS(new THREE.MeshStandardMaterial({ color: c, roughness: 0.7 }), { color: '#ff7a4d', strength: 0.3 }));
 
 const walkers = [];
 const STUDENTS = 90;
@@ -1354,7 +1381,7 @@ const hudRoot = document.getElementById('hud');
 // the player: a proportioned adult figure (~1.8 units tall) with jointed limbs
 function makeHuman() {
   const g = new THREE.Group();
-  const skin = new THREE.MeshStandardMaterial({ color: '#c68a5e', roughness: 0.6 });
+  const skin = withSSS(new THREE.MeshStandardMaterial({ color: '#c68a5e', roughness: 0.6 }), { color: '#ff7a4d', strength: 0.3 });
   const shirt = new THREE.MeshStandardMaterial({ color: '#2d6cdf', roughness: 0.8 });
   const trousers = new THREE.MeshStandardMaterial({ color: '#2b3442', roughness: 0.9 });
   const shoe = new THREE.MeshStandardMaterial({ color: '#1d1d1f', roughness: 0.5 });
