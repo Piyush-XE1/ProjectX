@@ -1109,6 +1109,37 @@ function addAmphi(b) {
 // Faith Centre roof, from its photo: a grey conical roof on eight sides, a white eave ring
 // and a glass lantern at the top. Sits on the walls at height h.
 function addFaithRoof(b, h) {
+  // forecourt: stone and white paving around the pavilion, with fountain basins, benches and hedges as in the photo
+  const forecourt = new THREE.Mesh(
+    new THREE.PlaneGeometry(36, 36).rotateX(-Math.PI / 2),
+    new THREE.MeshStandardMaterial({ color: '#d9d1bd', roughness: 0.9 }));
+  forecourt.position.set(b.cx, 0.06, b.cz);
+  forecourt.receiveShadow = true;
+  scene.add(forecourt);
+  const stone = new THREE.MeshStandardMaterial({ color: '#c9c3b5', roughness: 0.85 });
+  const hedgeM = new THREE.MeshStandardMaterial({ color: '#3f7a35', roughness: 0.95 });
+  const waterM = new THREE.MeshStandardMaterial({ color: '#6fb3d6', roughness: 0.1, metalness: 0.2 });
+  const fc = new THREE.Group();
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const basin = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.3, 0.5, 16), stone);
+      basin.position.set(sx * 22, 0.25, sz * 9);
+      const water = new THREE.Mesh(new THREE.CircleGeometry(1.9, 16).rotateX(-Math.PI / 2), waterM);
+      water.position.set(sx * 22, 0.52, sz * 9);
+      fc.add(basin, water);
+    }
+    for (const z of [-12, 12]) {
+      const bench = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.45, 0.6), stone);
+      bench.position.set(sx * 9, 0.23, z);
+      fc.add(bench);
+    }
+    const hedge = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.9, 16), hedgeM);
+    hedge.position.set(sx * 27, 0.45, 0);
+    fc.add(hedge);
+  }
+  fc.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+  fc.position.set(b.cx, 0, b.cz);
+  scene.add(fc);
   const g = new THREE.Group();
   const grey = new THREE.MeshStandardMaterial({ color: '#5f656b', roughness: 0.9, side: THREE.DoubleSide });
   const brick = new THREE.MeshStandardMaterial({ color: '#a4502f', roughness: 0.85 });
