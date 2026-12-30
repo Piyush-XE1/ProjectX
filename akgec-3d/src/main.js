@@ -1,6 +1,7 @@
 import './style.css';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BUILDINGS, ROADS, SPAWN, toX, toZ } from './buildings.js';
 import { OSM_TREES } from './osm-outlines.js';
 import { createMinimap } from './minimap.js';
@@ -788,19 +789,41 @@ function nearRoad(x, z, pad) {
   }
   return false;
 }
+// Canopies: a cluster of overlapping crown lobes (not one ball), with leaf colour that varies
+// across the crown and is darker underneath. Three shared shapes, one shared material.
+const canopyBases = ['#3f7d3a', '#4e8f42', '#35703a'];
+function canopyCluster(base) {
+  const lobes = [[0, 0, 0, 1.0], [0.75, 0.35, 0.25, 0.72], [-0.7, 0.25, -0.35, 0.78],
+    [0.15, 0.75, -0.55, 0.62], [-0.25, -0.25, 0.75, 0.66], [0.55, -0.05, -0.7, 0.6]];
+  const parts = lobes.map(([x, y, z, r]) => {
+    const g = lumpy(new THREE.IcosahedronGeometry(3.0 * r, 2));
+    g.translate(x * 3.0, y * 3.0, z * 3.0);
+    return g;
+  });
+  const merged = mergeGeometries(parts);
+  const pos = merged.attributes.position, col = new Float32Array(pos.count * 3);
+  const c = new THREE.Color(base);
+  for (let i = 0; i < pos.count; i++) {
+    const shade = THREE.MathUtils.lerp(0.6, 1.08, THREE.MathUtils.clamp((pos.getY(i) + 4) / 8, 0, 1))
+      * (0.86 + Math.random() * 0.28);
+    col.set([c.r * shade, c.g * shade, c.b * shade], i * 3);
+  }
+  merged.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  merged.computeVertexNormals();
+  return merged;
+}
 const trunkMat = new THREE.MeshStandardMaterial({ color: '#6b4a2b', roughness: 1 });
-const canopyColors = ['#3f7d3a', '#4e8f42', '#2f6b33', '#5a9a48'];
-// shared geometry and materials: one of each for all trees (performance), sized per tree by scale
-const trunkGeo = new THREE.CylinderGeometry(0.35, 0.5, 3.5, 6);
-const canopyGeos = [0, 1, 2].map(() => lumpy(new THREE.IcosahedronGeometry(3.2, 2)));
-const canopyMats = canopyColors.map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9, flatShading: true }));
+const trunkGeo = new THREE.CylinderGeometry(0.25, 0.5, 4.0, 7);
+const canopyGeos = canopyBases.map((b) => canopyCluster(b));
+const canopyMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true });
 function addTree(x, z) {
   const g = new THREE.Group();
   const trunk = new THREE.Mesh(trunkGeo, trunkMat);
   trunk.position.y = 1.75; trunk.castShadow = true;
   const s = rand(0.9, 1.4);
-  const canopy = new THREE.Mesh(canopyGeos[randInt(canopyGeos.length)], canopyMats[randInt(canopyMats.length)]);
+  const canopy = new THREE.Mesh(canopyGeos[randInt(canopyGeos.length)], canopyMat);
   canopy.scale.setScalar(s);
+  canopy.rotation.y = rand(0, Math.PI * 2);   // each tree turned differently
   canopy.position.y = 5.2 * s; canopy.castShadow = true;
   g.add(trunk, canopy);
   g.position.set(x, 0, z);
