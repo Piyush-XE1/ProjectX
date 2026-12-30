@@ -74,6 +74,21 @@ function snapToPolygon(poly, P) {
   return best;
 }
 
+
+// point inside a convex counter-clockwise polygon
+function insideConvex(poly, q) {
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length];
+    if ((b.x - a.x) * (q.z - a.z) - (b.z - a.z) * (q.x - a.x) < 0) return false;
+  }
+  return true;
+}
+function distToSeg(x, z, a, b) {
+  const dx = b.x - a.x, dz = b.z - a.z, L2 = dx * dx + dz * dz || 1;
+  const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / L2));
+  return Math.hypot(a.x + dx * t - x, a.z + dz * t - z);
+}
+
 export function buildBoundaryWalls({ BUILDINGS, ROADS, scene, solids }) {
   const girls = BUILDINGS.filter((b) => b.name && b.name.startsWith('Girls Hostel'));
   const faith = BUILDINGS.filter((b) => b.name === 'Faith Centre');
@@ -121,6 +136,24 @@ export function buildBoundaryWalls({ BUILDINGS, ROADS, scene, solids }) {
           const L = Math.hypot(b.x - a.x, b.z - a.z);
           openings[e].push([hit.t * L - hw, hit.t * L + hw]);
           roadOpenings++;
+        }
+      }
+    }
+    // stop the campus wall where it would run alongside a road outside the college (that road is not college land)
+    if (explicit.length === 1 && poly === campusPoly) {
+      const outside = ROADS.filter((r) => r.pts.length >= 2 && r.pts.some((q) => !insideConvex(poly, q)));
+      for (let e = 0; e < poly.length; e++) {
+        const a = poly[e], b = poly[(e + 1) % poly.length];
+        const L = Math.hypot(b.x - a.x, b.z - a.z);
+        for (let k = 0; k <= 40; k++) {
+          const t = k / 40, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t;
+          let near = false;
+          for (const r of outside) {
+            for (let i = 0; i + 1 < r.pts.length && !near; i++) {
+              if (distToSeg(x, z, r.pts[i], r.pts[i + 1]) < r.width / 2 + 7) near = true;
+            }
+          }
+          if (near) openings[e].push([t * L - 4, t * L + 4]);
         }
       }
     }
