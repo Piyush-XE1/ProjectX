@@ -2,6 +2,7 @@ import './style.css';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { BUILDINGS, LANES_X, LANES_Z } from './buildings.js';
+import { createMinimap } from './minimap.js';
 
 // ---------------------------------------------------------------- renderer
 const app = document.getElementById('app');
@@ -468,7 +469,7 @@ function addTree(x, z) {
   g.add(trunk, canopy);
   g.position.set(x, 0, z);
   scene.add(g);
-  circles.push({ x, z, r: 0.9 });
+  circles.push({ x, z, r: 0.9, tree: true });
 }
 {
   let placed = 0;
@@ -930,6 +931,12 @@ function setWalking(on) {
   }
 }
 
+// ---------------------------------------------------------------- minimap
+const drawMinimap = createMinimap(document.getElementById('minimap'), {
+  BUILDINGS, LANES_X, LANES_Z, trees: circles.filter((c) => c.tree),
+});
+const trafficView = () => cars.map((c) => ({ x: c.mesh.position.x, z: c.mesh.position.z }));
+
 // ---------------------------------------------------------------- loop
 const clock = new THREE.Clock();
 let statsTimer = 0;
@@ -964,6 +971,14 @@ function frame() {
     controls.update();
   }
   renderer.render(scene, camera);
+  if (game.walking) {
+    drawMinimap({ mode: 'walk', px: player.x, pz: player.z, yaw: game.camYaw, radius: 95, cars: trafficView() });
+  } else {
+    drawMinimap({
+      mode: 'orbit', px: controls.target.x, pz: controls.target.z, yaw: 0, radius: 200, cars: trafficView(),
+      dir: { x: controls.target.x - camera.position.x, z: controls.target.z - camera.position.z },
+    });
+  }
 
   statsTimer += dt;
   if (statsTimer > 0.4) {
