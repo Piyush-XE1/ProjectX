@@ -878,6 +878,57 @@ function remapFacadeUV(geo) {
   U.needsUpdate = true;
 }
 
+// CS-IT style facade, from its photo: a cream string band and a row of balconies with black
+// railings at each floor line, along every edge of the outline. Merged into one mesh.
+function addStackedBalconies(b, floors, h) {
+  const ring = footprintPolygon(b);
+  const cx = ring.reduce((t, p) => t + p[0], 0) / ring.length;
+  const cz = ring.reduce((t, p) => t + p[1], 0) / ring.length;
+  const slabs = [], rails = [], bands = [];
+  const boxAt = (w, hh, d, x, y, z, ang) => {
+    const g = new THREE.BoxGeometry(w, hh, d);
+    g.rotateY(ang);
+    g.translate(x, y, z);
+    return g;
+  };
+  for (let i = 0; i < ring.length; i++) {
+    const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % ring.length];
+    const dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz);
+    if (L < 2) continue;
+    // outward normal: the perpendicular that points away from the centroid
+    let nx = -dz / L, nz = dx / L;
+    const mx = (ax + bx) / 2, mz = (az + bz) / 2;
+    if ((mx - cx) * nx + (mz - cz) * nz < 0) { nx = -nx; nz = -nz; }
+    const ang = Math.atan2(-dz, dx);
+    // string band at every floor line, running the full edge
+    for (let f = 1; f < floors; f++) {
+      bands.push(boxAt(L, 0.45, 0.5, mx + nx * 0.25, f * 3.6, mz + nz * 0.25, ang));
+    }
+    // balconies: one bay per 4 m, at each floor line above the ground floor
+    const bays = Math.max(1, Math.floor(L / 4));
+    for (let k = 0; k < bays; k++) {
+      const t = (k + 0.5) / bays;
+      const px = ax + dx * t, pz = az + dz * t;
+      const bw = (L / bays) * 0.8;
+      for (let f = 1; f < floors; f++) {
+        slabs.push(boxAt(bw, 0.25, 1.4, px + nx * 0.7, f * 3.6, pz + nz * 0.7, ang));
+        rails.push(boxAt(bw, 0.9, 0.06, px + nx * 1.35, f * 3.6 + 0.6, pz + nz * 1.35, ang));
+      }
+    }
+  }
+  const cream = new THREE.MeshStandardMaterial({ color: '#e6dcc6', roughness: 0.7 });
+  const iron = new THREE.MeshStandardMaterial({ color: '#1f2226', roughness: 0.6, metalness: 0.4 });
+  const add = (geos, mat) => {
+    if (!geos.length) return;
+    const m = new THREE.Mesh(mergeGeometries(geos), mat);
+    m.castShadow = m.receiveShadow = true;
+    scene.add(m);
+  };
+  add(bands, cream);
+  add(slabs, cream);
+  add(rails, iron);
+}
+
 function addBuilding(b) {
   const floors = b.floors ?? Math.max(1, Math.round((b.h ?? 10) / 3.6));
   const h = b.h ?? floors * 3.6;
@@ -894,6 +945,7 @@ function addBuilding(b) {
     const geo = new THREE.ExtrudeGeometry(outline, { depth: h, bevelEnabled: false }).rotateX(-Math.PI / 2);
     if (b.photo) remapFacadeUV(geo);
     const mesh = new THREE.Mesh(geo, [roofM, wallM]);   // groups: 0 = roof, 1 = walls
+    if (b.photo === 'cs') addStackedBalconies(b, floors, h);
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.userData.building = b;
     scene.add(mesh);
