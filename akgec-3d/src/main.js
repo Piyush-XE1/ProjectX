@@ -1602,6 +1602,7 @@ aoPass.output = GTAOPass.OUTPUT.Default;
 aoPass.blendIntensity = 0.85;
 aoPass.updateGtaoMaterial({ radius: 3.0, distanceExponent: 1.6, thickness: 2.0, scale: 1.0, samples: 16 });
 aoPass.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 });
+aoPass.enabled = false;   // off by default: it blanked the preview; switch on in Settings
 composer.addPass(aoPass);
 const fogPass = new ShaderPass(VolumetricFog);
 composer.addPass(fogPass);
