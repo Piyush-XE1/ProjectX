@@ -411,7 +411,7 @@ function segmentMesh(a, b, width, y, material) {
   const dx = b.x - a.x, dz = b.z - a.z;
   const len = Math.hypot(dx, dz);
   if (len < 0.01) return;
-  const m = new THREE.Mesh(new THREE.BoxGeometry(len + width, 0.12, width), material);
+  const m = new THREE.Mesh(new THREE.BoxGeometry(len, 0.12, width), material);   // exact length: no overhang at bends
   m.position.set((a.x + b.x) / 2, y, (a.z + b.z) / 2);
   m.rotation.y = -Math.atan2(dz, dx);   // box runs along +x; rotate it onto the segment
   m.receiveShadow = true;
@@ -420,6 +420,24 @@ function segmentMesh(a, b, width, y, material) {
 for (const r of ROADS) for (let i = 0; i + 1 < r.pts.length; i++) {
   if (r.cls === 'road') segmentMesh(r.pts[i], r.pts[i + 1], r.width, 0.06, roadSurface);
   else segmentMesh(r.pts[i], r.pts[i + 1], r.width, 0.045, pathSurface);
+}
+// round joint at every bend, so the outer corner of the trimmed segments is filled
+{
+  const joints = { road: [], path: [] };
+  for (const r of ROADS) {
+    const y = r.cls === 'road' ? 0.06 : 0.045;
+    for (let i = 1; i + 1 < r.pts.length; i++) {
+      const p = r.pts[i];
+      joints[r.cls === 'road' ? 'road' : 'path'].push(
+        new THREE.CircleGeometry(r.width / 2, 16).rotateX(-Math.PI / 2).translate(p.x, y + 0.061, p.z));   // top of the 0.12 m segment slab
+    }
+  }
+  for (const [key, mat] of [['road', roadSurface], ['path', pathSurface]]) {
+    if (!joints[key].length) continue;
+    const m = new THREE.Mesh(mergeGeometries(joints[key]), mat);
+    m.receiveShadow = true;
+    scene.add(m);
+  }
 }
 // concrete kerbs along both edges of every vehicle road, merged into one mesh
 {
@@ -435,7 +453,7 @@ for (const r of ROADS) for (let i = 0; i + 1 < r.pts.length; i++) {
       const nx = -dz / len, nz = dx / len;          // unit normal to the segment
       for (const side of [-1, 1]) {
         const off = r.width / 2 + 0.25;
-        const g = new THREE.BoxGeometry(len + r.width, 0.22, 0.5);
+        const g = new THREE.BoxGeometry(len + 0.3, 0.22, 0.5);   // small overlap closes the gap at bends
         const m = new THREE.Matrix4().compose(
           new THREE.Vector3((a.x + b.x) / 2 + nx * off * side, 0.11, (a.z + b.z) / 2 + nz * off * side),
           new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ang),
