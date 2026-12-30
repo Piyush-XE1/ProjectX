@@ -950,7 +950,7 @@ function makeStudent() {
   const l1 = new THREE.Mesh(legGeo, pantsMat); l1.position.set(-0.2, 0.45, 0);
   const l2 = new THREE.Mesh(legGeo, pantsMat); l2.position.set(0.2, 0.45, 0);
   g.add(body, head, l1, l2);
-  g.scale.setScalar(1.25);
+  g.scale.setScalar(0.62);   // ~1.8 m tall: the student model was built about twice person size
   g.rotation.order = 'YXZ';
   scene.add(g);
   return g;
