@@ -67,6 +67,100 @@ function canvasTexture(w, h, draw) {
   return t;
 }
 
+// ---- surface textures (photo-based: brick, cream concrete, paving, lawn, asphalt)
+const choose = (arr) => arr[Math.floor(Math.random() * arr.length)];
+function cloneTex(t, rx, ry) {
+  const c = t.clone();
+  c.wrapS = c.wrapT = THREE.RepeatWrapping;
+  c.repeat.set(rx, ry);
+  c.needsUpdate = true;
+  return c;
+}
+function paveTexture() {
+  const t = canvasTexture(256, 256, (g) => {
+    g.fillStyle = '#d3c5b4'; g.fillRect(0, 0, 256, 256);            // mortar
+    const bw = 32, bh = 12;
+    for (let row = 0, y = 0; y < 256; row++, y += bh) {
+      const off = row % 2 ? bw / 2 : 0;
+      for (let x = -off; x < 256; x += bw) {
+        g.fillStyle = choose(['#b5654b', '#a85a42', '#c07054', '#9e5140', '#b96048']);
+        g.fillRect(x + 1, y + 1, bw - 2, bh - 2);
+      }
+    }
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+function asphaltTexture() {
+  const t = canvasTexture(256, 256, (g) => {
+    g.fillStyle = '#4a4e55'; g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 3000; i++) {
+      g.fillStyle = choose(['#3b3f45', '#5a5f66', '#44484f']);
+      g.fillRect(Math.random() * 256, Math.random() * 256, 1 + Math.random() * 2, 1 + Math.random() * 2);
+    }
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+function lawnTexture() {
+  const t = canvasTexture(512, 512, (g) => {
+    g.fillStyle = '#6f9d4a'; g.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 6000; i++) {
+      g.fillStyle = choose(['#5d8c3d', '#83ad58', '#6a9746', '#91b865']);
+      g.fillRect(Math.random() * 512, Math.random() * 512, 2 + Math.random() * 3, 2 + Math.random() * 3);
+    }
+    for (let x = 0; x < 512; x += 64) { g.fillStyle = 'rgba(255,255,255,0.05)'; g.fillRect(x, 0, 32, 512); }   // mowing stripes
+    for (let i = 0; i < 25; i++) {                                                                          // dry patches
+      g.fillStyle = 'rgba(170,150,95,0.18)';
+      g.beginPath(); g.arc(Math.random() * 512, Math.random() * 512, 12 + Math.random() * 28, 0, Math.PI * 2); g.fill();
+    }
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+const paveBase = paveTexture();
+const asphaltBase = asphaltTexture();
+const lawnBase = lawnTexture();
+// brick-paved footpath / plaza area on the ground
+function pavedArea(cx, cz, w, d, y) {
+  const m = new THREE.Mesh(
+    new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2),
+    new THREE.MeshStandardMaterial({ map: cloneTex(paveBase, Math.max(1, w / 3), Math.max(1, d / 3)), roughness: 0.9 })
+  );
+  m.position.set(cx, y, cz);
+  m.receiveShadow = true;
+  scene.add(m);
+}
+// topiary: rows of rounded shrubs around lawns (as in the photos)
+const hedgeMat = new THREE.MeshStandardMaterial({ color: '#2f6b2a', roughness: 1, flatShading: true });
+const hedgeGeo = new THREE.IcosahedronGeometry(0.85, 1);
+function hedgeRect(cx, cz, w, d) {
+  const ix = w / 2 - 1.5, iz = d / 2 - 1.5, step = 2.6;
+  const pts = [];
+  for (let x = -ix; x <= ix + 0.01; x += step) { pts.push([cx + x, cz - iz], [cx + x, cz + iz]); }
+  for (let z = -iz + step; z < iz; z += step) { pts.push([cx - ix, cz + z], [cx + ix, cz + z]); }
+  const inst = new THREE.InstancedMesh(hedgeGeo, hedgeMat, pts.length);
+  const m = new THREE.Matrix4();
+  pts.forEach(([x, z], i) => {
+    m.makeTranslation(x, 0.7, z);
+    inst.setMatrixAt(i, m);
+    circles.push({ x, z, r: 0.85 });
+  });
+  inst.castShadow = true; inst.receiveShadow = true;
+  scene.add(inst);
+}
+// lumpy canopy (deterministic, so no cracks between vertices)
+function lumpy(geo) {
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const f = 1 + 0.12 * Math.sin(x * 2.1 + z * 1.3) * Math.cos(y * 1.7);
+    pos.setXYZ(i, x * f, y * f, z * f);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
 const box = (w, h, d, color, opts = {}) => {
   const m = new THREE.Mesh(
     new THREE.BoxGeometry(w, h, d),
@@ -77,7 +171,7 @@ const box = (w, h, d, color, opts = {}) => {
 };
 
 // ---------------------------------------------------------------- ground
-const groundMat = new THREE.MeshStandardMaterial({ color: '#6c9a4e', roughness: 1 });
+const groundMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, map: cloneTex(lawnBase, 42, 42) });
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(420, 420), groundMat);
 ground.rotation.x = -Math.PI / 2;
 ground.receiveShadow = true;
@@ -89,7 +183,8 @@ function roadBox(x1, z1, x2, z2, width = 7) {
   const cx = (x1 + x2) / 2, cz = (z1 + z2) / 2;
   const w = Math.abs(x2 - x1) || width;
   const d = Math.abs(z2 - z1) || width;
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.12, d), roadMat);
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.12, d),
+    new THREE.MeshStandardMaterial({ map: cloneTex(asphaltBase, Math.max(1, w / 12), Math.max(1, d / 12)), roughness: 0.95 }));
   m.position.set(cx, 0.06, cz);
   m.receiveShadow = true;
   scene.add(m);
@@ -98,6 +193,10 @@ const ZMIN = LANES_Z[0], ZMAX = LANES_Z.at(-1), XMIN = LANES_X[0], XMAX = LANES_
 LANES_X.forEach((x) => roadBox(x, ZMIN, x, ZMAX));
 LANES_Z.forEach((z) => roadBox(XMIN, z, XMAX, z));
 roadBox(-150, ZMIN, -150, -172);          // entrance road to main gate
+// brick-paved footpaths along the roads
+for (const x of LANES_X) pavedArea(x, (ZMIN + ZMAX) / 2, 10.5, ZMAX - ZMIN + 10.5, 0.04);
+for (const z of LANES_Z) pavedArea((XMIN + XMAX) / 2, z, XMAX - XMIN + 10.5, 10.5, 0.045);
+pavedArea(-150, -148.5, 10.5, 47, 0.04);
 
 // lane centre dashes
 const dashMat = new THREE.MeshBasicMaterial({ color: '#e8e8e8' });
@@ -119,54 +218,63 @@ const TYPE_COLORS = {
   Sports: '#c9c3b5', Plaza: '#d9d2c2', 'Green space': '#7fb861', Parking: '#50545a',
 };
 
-function facadeTextures(wall) {
-  // One tile = one floor, 4 windows wide.
-  const day = canvasTexture(256, 256, (g) => {
-    g.fillStyle = '#d8d2c6'; g.fillRect(0, 0, 256, 256);   // mortar
-    // brick courses: 28 x 12 px bricks, staggered, slight colour variation
-    const base = new THREE.Color(wall);
-    for (let row = 0; row < 256 / 12; row++) {
-      const off = row % 2 ? 14 : 0;
-      for (let x = -off; x < 256; x += 28) {
-        const k = 0.9 + Math.random() * 0.2;
-        g.fillStyle = base.clone().multiplyScalar(k).getStyle();
-        g.fillRect(x + 1, row * 12 + 1, 26, 10);
+const BRICKS = ['#a3482f', '#b5593b', '#98402b', '#bd6441', '#a94d33', '#c2684a'];
+const CREAM = '#d9d0bd';
+// One tile = 4 m wide x one floor. Brick courses, cream slab band, deep window recesses,
+// cream surrounds and louvred (vertical fin) screens, as in the campus photos.
+function facadeTextures(wall, style = 'brick') {
+  const S = 512;
+  const wins = [0, 1, 2, 3].map((i) => ({ x: i * 128 + 36, y: 110, w: 56, h: 300 }));
+  const day = canvasTexture(S, S, (g) => {
+    if (style === 'concrete') {
+      g.fillStyle = CREAM; g.fillRect(0, 0, S, S);
+      g.fillStyle = '#c4baa4';
+      for (let x = 0; x < S; x += 64) g.fillRect(x, 0, 3, S);      // panel joints
+    } else {
+      g.fillStyle = '#cfc7b5'; g.fillRect(0, 0, S, S);             // mortar
+      const bw = 30, bh = 10;
+      for (let row = 0, y = 0; y < S; row++, y += bh) {
+        const off = row % 2 ? bw / 2 : 0;
+        for (let x = -off; x < S; x += bw) {
+          g.fillStyle = choose(BRICKS);
+          g.fillRect(x + 1, y + 1, bw - 2, bh - 2);
+          g.fillStyle = 'rgba(255,255,255,0.12)';
+          g.fillRect(x + 1, y + 1, bw - 2, 1);                     // lit top edge
+        }
       }
     }
-    g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(0, 0, 256, 4);   // floor band
-    for (let i = 0; i < 4; i++) {
-      const x = i * 64 + 14, y = 52, w = 36, h = 150;
-      g.fillStyle = '#efeae0'; g.fillRect(x - 5, y - 5, w + 10, h + 10);  // white concrete frame
-      const gr = g.createLinearGradient(x, y, x, y + h);
-      gr.addColorStop(0, '#b9e3ff'); gr.addColorStop(1, '#4d7fa3');
-      g.fillStyle = gr; g.fillRect(x, y, w, h);
-      g.fillStyle = '#efeae0';                                          // jali-style bars
-      for (let b = x + 6; b < x + w; b += 9) g.fillRect(b, y, 2, h);
+    g.fillStyle = CREAM; g.fillRect(0, S - 22, S, 22);             // slab band
+    for (const w of wins) {
+      g.fillStyle = CREAM; g.fillRect(w.x - 8, w.y - 8, w.w + 16, w.h + 16);   // concrete surround
+      g.fillStyle = '#343942'; g.fillRect(w.x, w.y, w.w, w.h);                  // dark recess
+      g.fillStyle = '#7d848c';
+      for (let x = w.x + 5; x < w.x + w.w - 3; x += 9) g.fillRect(x, w.y, 3, w.h);  // louvre fins
+      g.fillStyle = CREAM; g.fillRect(w.x - 8, w.y + w.h + 8, w.w + 16, 10);        // sill
     }
   });
-  const emissive = canvasTexture(256, 256, (g) => {
-    g.fillStyle = '#000'; g.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 4; i++) {
-      if (Math.random() < 0.45) {
+  const emissive = canvasTexture(S, S, (g) => {
+    g.fillStyle = '#000'; g.fillRect(0, 0, S, S);
+    for (const w of wins) {
+      if (Math.random() < 0.4) {
         g.fillStyle = Math.random() < 0.7 ? '#ffd98a' : '#ffb84d';
-        g.fillRect(i * 64 + 14, 52, 36, 160);
+        g.fillRect(w.x, w.y, w.w, w.h);
       }
     }
   });
   return { day, emissive };
 }
 
-function facadeMaterial(tex, len, floors) {
+function facadeMaterial(tex, len, h) {
   const map = tex.day.clone();
   const emissiveMap = tex.emissive.clone();
   for (const t of [map, emissiveMap]) {
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(Math.max(1, Math.round(len / 4)), floors);
+    t.repeat.set(Math.max(1, Math.round(len / 4)), Math.max(1, Math.round(h / 4)));
     t.needsUpdate = true;
   }
   const m = new THREE.MeshStandardMaterial({
     map, emissiveMap, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 0,
-    roughness: 0.75, metalness: 0.05,
+    roughness: 0.8, metalness: 0.02,
   });
   litMaterials.push(m);
   return m;
@@ -269,7 +377,7 @@ function addZone(b) {
     const r = Math.min(w, d) / 2;
     mesh = new THREE.Mesh(
       new THREE.CircleGeometry(r, 48).rotateX(-Math.PI / 2),
-      new THREE.MeshStandardMaterial({ color: '#d9d2c2', roughness: 0.9 })
+      new THREE.MeshStandardMaterial({ map: cloneTex(paveBase, 5, 5), roughness: 0.9 })
     );
     mesh.position.set(cx, 0.05, cz);
     mesh.receiveShadow = true;
@@ -342,6 +450,7 @@ function addZone(b) {
     addBench(cx + 14, cz, Math.PI / 2);
     addBench(cx, cz - 12, 0);
     addBench(cx, cz + 12, 0);
+    hedgeRect(cx, cz, w, d);
   } else if (b.kind === 'gate') {
     for (const sx of [-1, 1]) {
       const pillar = box(2.2, 7, 2.2, 0xd8c7a6);
@@ -365,10 +474,10 @@ function addBuilding(b) {
   const floors = b.floors ?? Math.max(1, Math.round((b.h ?? 10) / 3.6));
   const h = b.h ?? floors * 3.6;
   const color = b.color ?? TYPE_COLORS[b.type] ?? '#e0ddd5';
-  const tex = facadeTextures(color);
+  const tex = facadeTextures(color, b.facade);
   const geo = new THREE.BoxGeometry(b.w, h, b.d);
   geo.translate(0, h / 2, 0);
-  const side = (len) => facadeMaterial(tex, len, floors);
+  const side = (len) => facadeMaterial(tex, len, h);
   const roof = new THREE.MeshStandardMaterial({ color: '#7d838b', roughness: 1 });
   // BoxGeometry face order: +x, -x, +y, -y, +z, -z
   const mats = [side(b.d), side(b.d), roof, roof, side(b.w), side(b.w)];
@@ -384,7 +493,7 @@ function addBuilding(b) {
 // curved lecture theatre (arc-shaped, like the LT block in the campus photos)
 function addArc(b) {
   const floors = b.floors ?? 2, h = floors * 3.6;
-  const tex = facadeTextures(TYPE_COLORS[b.type] ?? BRICK);
+  const tex = facadeTextures(TYPE_COLORS[b.type] ?? BRICK, b.facade);
   const R = Math.min(b.w, b.d) / 2 - 1, r = R - 4;
   const n = 48;
   const shape = new THREE.Shape();
@@ -399,12 +508,20 @@ function addArc(b) {
   }
   const geo = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false, curveSegments: n }).rotateX(-Math.PI / 2);
   const wall = facadeMaterial(tex, 1, 1);
-  for (const t of [wall.map, wall.emissiveMap]) t.repeat.set(1 / 4, 1 / 3.6);
+  for (const t of [wall.map, wall.emissiveMap]) t.repeat.set(1 / 4, 1 / 4);
   const roof = new THREE.MeshStandardMaterial({ color: '#7d838b', roughness: 1 });
   // ExtrudeGeometry groups: 0 = caps (roof), 1 = sides (facade)
   const mesh = new THREE.Mesh(geo, [roof, wall]);
   mesh.position.set(b.cx, 0, b.cz);
   mesh.rotation.y = Math.PI;             // open side faces the plaza
+  const colMat = new THREE.MeshStandardMaterial({ color: '#e0d6c2', roughness: 0.7 });
+  for (let i = 0; i < 9; i++) {
+    const a = (Math.PI * (i + 0.5)) / 9;
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, h, 12), colMat);
+    col.position.set(b.cx - (R - 0.3) * Math.cos(a), h / 2, b.cz + (R - 0.3) * Math.sin(a));
+    col.castShadow = true;
+    scene.add(col);
+  }
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.userData.building = b;
   scene.add(mesh);
@@ -462,7 +579,7 @@ function addTree(x, z) {
   trunk.position.y = 1.75; trunk.castShadow = true;
   const s = rand(0.9, 1.4);
   const canopy = new THREE.Mesh(
-    new THREE.IcosahedronGeometry(3.2 * s, 1),
+    lumpy(new THREE.IcosahedronGeometry(3.2 * s, 2)),
     new THREE.MeshStandardMaterial({ color: canopyColors[randInt(canopyColors.length)], roughness: 0.9, flatShading: true })
   );
   canopy.position.y = 5.2 * s; canopy.castShadow = true;
@@ -667,7 +784,7 @@ function updateCar(c, dt) {
 
 // ---------------------------------------------------------------- environment (day / night)
 let nightT = 0, nightTarget = 0;
-const groundDay = new THREE.Color('#6c9a4e'), groundNight = new THREE.Color('#1d2a24');
+const groundDay = new THREE.Color('#ffffff'), groundNight = new THREE.Color('#2c3b33');
 function updateEnvironment(t) {
   scene.background.copy(DAY_SKY).lerp(NIGHT_SKY, t);
   scene.fog.color.copy(scene.background);

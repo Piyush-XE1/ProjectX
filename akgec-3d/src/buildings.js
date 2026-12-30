@@ -30,9 +30,9 @@ export const BUILDINGS = [
   // Centre row. CS/IT block is the tallest (7 storeys), behind the lecture theatres.
   { id: 'boys-senior', name: "Senior Boys' Hostel", kind: 'building', type: 'Hostel', cx: -120, cz: 0, w: 40, d: 32, floors: 6 },
   { id: 'computer', name: 'Computer Center', kind: 'building', type: 'Academic', cx: -60, cz: 0, w: 40, d: 30, floors: 3 },
-  { id: 'cs', name: 'CS / IT Block', kind: 'building', type: 'Academic', cx: 0, cz: 0, w: 36, d: 28, floors: 7, color: '#e4e0d6' },
+  { id: 'cs', facade: 'concrete', name: 'CS / IT Block', kind: 'building', type: 'Academic', cx: 0, cz: 0, w: 36, d: 28, floors: 7, color: '#e4e0d6' },
   { id: 'plaza', name: 'Central Plaza', kind: 'plaza', type: 'Plaza', cx: 60, cz: 0, w: 44, d: 40 },
-  { id: 'sdc', name: 'Software Development Centre', kind: 'building', type: 'Facility', cx: 120, cz: 0, w: 40, d: 30, floors: 3, color: '#cfcac0' },
+  { id: 'sdc', facade: 'concrete', name: 'Software Development Centre', kind: 'building', type: 'Facility', cx: 120, cz: 0, w: 40, d: 30, floors: 3, color: '#cfcac0' },
 
   // Fourth row
   { id: 'boys-junior', name: "Junior Boys' Hostel", kind: 'building', type: 'Hostel', cx: -120, cz: 50, w: 40, d: 30, floors: 5 },
@@ -44,7 +44,7 @@ export const BUILDINGS = [
   // South row
   { id: 'staff', name: 'Faculty Residence', kind: 'building', type: 'Staff', cx: -120, cz: 100, w: 40, d: 30, floors: 4 },
   { id: 'basketball', name: 'Basketball & Badminton Courts', kind: 'court', type: 'Sports', cx: -60, cz: 100, w: 40, d: 30 },
-  { id: 'gym', name: 'Gym & Table Tennis', kind: 'building', type: 'Facility', cx: 0, cz: 100, w: 36, d: 28, floors: 2, color: '#cfcac0' },
+  { id: 'gym', facade: 'concrete', name: 'Gym & Table Tennis', kind: 'building', type: 'Facility', cx: 0, cz: 100, w: 36, d: 28, floors: 2, color: '#cfcac0' },
   { id: 'faculty', name: 'Faculty Residence Block', kind: 'building', type: 'Staff', cx: 60, cz: 100, w: 36, d: 28, floors: 4 },
   { id: 'football', name: 'Football Ground', kind: 'field', type: 'Sports', cx: 120, cz: 100, w: 44, d: 32 },
 
