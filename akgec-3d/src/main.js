@@ -235,7 +235,7 @@ for (const r of ROADS) for (let i = 0; i + 1 < r.pts.length; i++) {
 const BRICK = '#b5583f';
 const TYPE_COLORS = {
   Academic: BRICK, Administration: BRICK, Hostel: '#a9523a', Food: BRICK,
-  Event: '#c9c3b5', Facility: '#c9c3b5', Entrance: '#c9b38a', Staff: BRICK,
+  Event: BRICK, Facility: BRICK, Entrance: '#c9b38a', Staff: BRICK,
   Sports: '#c9c3b5', Plaza: '#d9d2c2', 'Green space': '#7fb861', Parking: '#50545a',
 };
 
@@ -252,25 +252,31 @@ function facadeTextures(wall, style = 'brick') {
       g.fillStyle = '#c4baa4';
       for (let x = 0; x < S; x += 64) g.fillRect(x, 0, 3, S);      // panel joints
     } else {
-      g.fillStyle = '#cfc7b5'; g.fillRect(0, 0, S, S);             // mortar
-      const bw = 30, bh = 10;
+      // exposed red brick (as on the campus), darker mortar, varied brick tones
+      g.fillStyle = '#8c7f72'; g.fillRect(0, 0, S, S);
+      const bw = 34, bh = 12;
       for (let row = 0, y = 0; y < S; row++, y += bh) {
         const off = row % 2 ? bw / 2 : 0;
         for (let x = -off; x < S; x += bw) {
           g.fillStyle = choose(BRICKS);
           g.fillRect(x + 1, y + 1, bw - 2, bh - 2);
-          g.fillStyle = 'rgba(255,255,255,0.12)';
+          g.fillStyle = 'rgba(255,255,255,0.10)';
           g.fillRect(x + 1, y + 1, bw - 2, 1);                     // lit top edge
+          g.fillStyle = 'rgba(0,0,0,0.12)';
+          g.fillRect(x + 1, y + bh - 2, bw - 2, 1);                // shaded bottom edge
         }
       }
     }
-    g.fillStyle = CREAM; g.fillRect(0, S - 22, S, 22);             // slab band
+    // slab band between floors (thin, so the brick stays exposed)
+    g.fillStyle = style === 'concrete' ? CREAM : '#b9b1a0'; g.fillRect(0, S - (style === 'concrete' ? 22 : 12), S, style === 'concrete' ? 22 : 12);
+    const frame = style === 'concrete' ? CREAM : '#4d525a';   // window surround
+    const fm = style === 'concrete' ? 8 : 3;
     for (const w of wins) {
-      g.fillStyle = CREAM; g.fillRect(w.x - 8, w.y - 8, w.w + 16, w.h + 16);   // concrete surround
+      g.fillStyle = frame; g.fillRect(w.x - fm, w.y - fm, w.w + fm * 2, w.h + fm * 2);
       g.fillStyle = '#343942'; g.fillRect(w.x, w.y, w.w, w.h);                  // dark recess
       g.fillStyle = '#7d848c';
       for (let x = w.x + 5; x < w.x + w.w - 3; x += 9) g.fillRect(x, w.y, 3, w.h);  // louvre fins
-      g.fillStyle = CREAM; g.fillRect(w.x - 8, w.y + w.h + 8, w.w + 16, 10);        // sill
+      g.fillStyle = frame; g.fillRect(w.x - fm, w.y + w.h + fm, w.w + fm * 2, 8);   // sill
     }
   });
   const emissive = canvasTexture(S, S, (g) => {
