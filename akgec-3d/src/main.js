@@ -35,8 +35,8 @@ scene.fog = new THREE.Fog(DAY_SKY.clone(), 380, 950);
 
 // sky dome: gradient from a pale horizon to a deeper zenith, with a soft glow around the sun
 const skyUniforms = {
-  top: { value: new THREE.Color('#3f7fd0') },
-  horizon: { value: new THREE.Color('#e4f2ff') },
+  top: { value: new THREE.Color('#2f6fd6') },
+  horizon: { value: new THREE.Color('#f3e9d8') },
   sunDir: { value: new THREE.Vector3(120, 220, 80).normalize() },
 };
 const sky = new THREE.Mesh(
@@ -79,9 +79,9 @@ controls.maxDistance = 700;
 controls.update();
 
 // ---------------------------------------------------------------- lights
-const hemi = new THREE.HemisphereLight(0xffffff, 0x445533, 1.1);
+const hemi = new THREE.HemisphereLight(0xdfeeff, 0x4a5a36, 0.85);   // cooler sky fill, less flat
 scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xfff1d6, 2.2);
+const sun = new THREE.DirectionalLight(0xffe2b0, 2.5);   // warmer, stronger key light
 const SUN_OFFSET = new THREE.Vector3(120, 220, 80);   // direction the sun comes from
 sun.position.copy(SUN_OFFSET);
 scene.add(sun.target);
@@ -1969,26 +1969,34 @@ composer.addPass(new RenderPass(scene, camera));
 const fogPass = new ShaderPass(VolumetricFog);
 composer.addPass(fogPass);
 // bloom: only the brightest pixels (lit windows, lamps, the sun on water) glow
-const bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.5, 0.4, 1.5);
+const bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.38, 0.5, 0.92);   // threshold high: only lamps, windows and sun glints glow
 composer.addPass(bloomPass);
 // colour grading: saturation, contrast and a warm (day) to cool (night) tint, applied in linear light
 const gradePass = new ShaderPass({
   uniforms: {
     tDiffuse: { value: null },
-    saturation: { value: 1.03 },
-    contrast: { value: 1.02 },
-    tint: { value: new THREE.Vector3(1.03, 1.0, 0.95) },
+    saturation: { value: 1.14 },
+    contrast: { value: 1.1 },
+    tint: { value: new THREE.Vector3(1.04, 1.0, 0.94) },
+    vignette: { value: 0.28 },
   },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: `
-    uniform sampler2D tDiffuse; uniform float saturation; uniform float contrast; uniform vec3 tint;
+    uniform sampler2D tDiffuse; uniform float saturation; uniform float contrast; uniform vec3 tint; uniform float vignette;
     varying vec2 vUv;
     void main() {
       vec4 c = texture2D(tDiffuse, vUv);
       float l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
       vec3 col = mix(vec3(l), c.rgb, saturation);
       col = (col - 0.18) * contrast + 0.18;
-      gl_FragColor = vec4(max(col * tint, 0.0), c.a);
+      // split toning: warm highlights, cool shadows (golden-hour look)
+      float lum2 = dot(col, vec3(0.2126, 0.7152, 0.0722));
+      col *= mix(vec3(0.97, 0.99, 1.06), vec3(1.05, 1.0, 0.92), smoothstep(0.25, 0.8, lum2));
+      col = max(col * tint, 0.0);
+      // soft vignette draws the eye to the centre of the view
+      vec2 q = vUv - 0.5;
+      col *= 1.0 - vignette * dot(q, q) * 2.2;
+      gl_FragColor = vec4(col, c.a);
     }`,
 });
 composer.addPass(gradePass);
