@@ -4,7 +4,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BUILDINGS, ROADS, SPAWN, toX, toZ } from './buildings.js';
 import { OSM_TREES } from './osm-outlines.js';
-import { applyNoise, normalFromCanvas } from './noise.js';
+import { applyNoise, normalFromCanvas, roughnessFromCanvas } from './noise.js';
 import { createMinimap } from './minimap.js';
 import { footprintPolygon, footprintRects } from './footprint.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
@@ -119,6 +119,7 @@ function cloneTex(t, rx, ry) {
   c.repeat.set(rx, ry);
   c.needsUpdate = true;
   if (t.userData.normal) c.userData.normal = cloneTex(t.userData.normal, rx, ry);
+  if (t.userData.rough) c.userData.rough = cloneTex(t.userData.rough, rx, ry);
   return c;
 }
 // normal maps: baked from a texture's luminance and stored on t.userData.normal
@@ -132,10 +133,17 @@ function attachNormal(t, opts) {
   t.userData.normal = normalTexture(normalFromCanvas(t.image, opts));
   return t;
 }
+// roughness maps: green channel scales the material roughness (NoColorSpace: data, not colour)
+function attachRough(t, opts) {
+  const tex = normalTexture(roughnessFromCanvas(t.image, opts));
+  t.userData.rough = tex;
+  return t;
+}
 const nmap = (t) => t.userData.normal ?? null;
+const rmap = (t) => t.userData.rough ?? null;
 // standard material with the texture's own normal map (same repeat as its colour map)
 function newSurface(map, roughness, extra = {}) {
-  return new THREE.MeshStandardMaterial({ map, normalMap: nmap(map), roughness, ...extra });
+  return new THREE.MeshStandardMaterial({ map, normalMap: nmap(map), roughnessMap: rmap(map), roughness, ...extra });
 }
 function paveTexture() {
   const t = canvasTexture(256, 256, (g) => {
@@ -181,13 +189,18 @@ function lawnTexture() {
 }
 // real campus photos (crops from scripts/make-photo-textures.mjs); fall back to a flat colour
 const texLoader = new THREE.TextureLoader();
-function loadPhoto(name, fallbackColor, noise = null, normal = null) {
+function loadPhoto(name, fallbackColor, noise = null, normal = null, rough = null) {
   // placeholder flat normal (points straight up) until the photo has loaded
   const flat = document.createElement('canvas');
   flat.width = flat.height = 1;
   flat.getContext('2d').fillStyle = 'rgb(128,128,255)';
   flat.getContext('2d').fillRect(0, 0, 1, 1);
   const nt = normalTexture(flat);
+  const white = document.createElement('canvas');
+  white.width = white.height = 1;
+  white.getContext('2d').fillStyle = '#ffffff';
+  white.getContext('2d').fillRect(0, 0, 1, 1);
+  const rt = normalTexture(white);
   const t = texLoader.load(`/photos/${name}.jpg`, (loaded) => {
     // work on a canvas copy so the photo can be altered: clones share the source, so they update too
     const c = document.createElement('canvas');
@@ -203,6 +216,10 @@ function loadPhoto(name, fallbackColor, noise = null, normal = null) {
       nt.source.data = normalFromCanvas(c, normal);
       nt.needsUpdate = true;
     }
+    if (rough) {
+      rt.source.data = roughnessFromCanvas(c, rough);
+      rt.needsUpdate = true;
+    }
   }, undefined, () => {
     const c = document.createElement('canvas');
     c.width = c.height = 64;
@@ -216,12 +233,13 @@ function loadPhoto(name, fallbackColor, noise = null, normal = null) {
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = renderer.capabilities.getMaxAnisotropy();
   t.userData.normal = nt;
+  t.userData.rough = rt;
   return t;
 }
 const photoWall = (name) => new THREE.MeshStandardMaterial({ map: loadPhoto(name, '#a9583f'), roughness: 0.85 });
-const paveBase = loadPhoto('path', '#b5654b', { amount: 0.12, period: 4, seed: 41, tint: [25, 10, 0], tintAmount: 8 }, { strength: 4, invert: true });
-const asphaltBase = attachNormal(asphaltTexture(), { strength: 3 });
-const lawnBase = loadPhoto('lawn', '#6f9d4a', { amount: 0.14, period: 6, seed: 53, tint: [35, 20, -8], tintAmount: 10 }, { strength: 3 });
+const paveBase = loadPhoto('path', '#b5654b', { amount: 0.12, period: 4, seed: 41, tint: [25, 10, 0], tintAmount: 8 }, { strength: 4, invert: true }, { min: 0.7, max: 1, seed: 61 });
+const asphaltBase = attachRough(attachNormal(asphaltTexture(), { strength: 3 }), { min: 0.8, max: 1, period: 8, seed: 71 });
+const lawnBase = loadPhoto('lawn', '#6f9d4a', { amount: 0.14, period: 6, seed: 53, tint: [35, 20, -8], tintAmount: 10 }, { strength: 3 }, { min: 0.85, max: 1, period: 6, seed: 67 });
 // brick-paved footpath / plaza area on the ground
 function pavedArea(cx, cz, w, d, y) {
   const m = new THREE.Mesh(
@@ -367,6 +385,7 @@ function facadeTextures(wall, style = 'brick') {
     }
   }, { amount: 0.08, period: 8, octaves: 5, seed: 5, persistence: 0.55 });
   attachNormal(day, { strength: style === 'concrete' ? 1.5 : 4 });
+  attachRough(day, { min: 0.7, max: 1, seed: 79 });
   return { day, emissive };
 }
 
@@ -374,7 +393,8 @@ function facadeMaterial(tex, len, h, floors) {
   const map = tex.day.clone();
   const emissiveMap = tex.emissive.clone();
   const normalMap = tex.day.userData.normal.clone();
-  for (const t of [map, emissiveMap, normalMap]) {
+  const roughnessMap = tex.day.userData.rough.clone();
+  for (const t of [map, emissiveMap, normalMap, roughnessMap]) {
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     // one texture tile = one storey, so every window row and slab line sits on a real floor
     const rows = floors ?? Math.max(1, Math.round(h / 3.6));
@@ -382,7 +402,7 @@ function facadeMaterial(tex, len, h, floors) {
     t.needsUpdate = true;
   }
   const m = new THREE.MeshStandardMaterial({
-    map, emissiveMap, normalMap, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 0,
+    map, emissiveMap, normalMap, roughnessMap, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 0,
     roughness: 0.8, metalness: 0.02,
   });
   litMaterials.push(m);
@@ -550,7 +570,7 @@ function addZone(b) {
       scene.add(pole, board, rim);
     }
   } else if (b.kind === 'lawn') {
-    const tex = attachNormal(zoneTexture(w, d, drawLawn), { strength: 2 });
+    const tex = attachRough(attachNormal(zoneTexture(w, d, drawLawn), { strength: 2 }), { min: 0.85, max: 1, seed: 73 });
     if (b.poly) {
       // real grass outline (OSM): shape in the ground plane, texture mapped over its bounding box
       const shape = new THREE.Shape(b.poly.map(([x, z]) => new THREE.Vector2(x, -z)));

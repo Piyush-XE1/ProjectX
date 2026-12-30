@@ -115,3 +115,25 @@ export function normalFromCanvas(canvas, { strength = 3, invert = false } = {}) 
   og.putImageData(img, 0, 0);
   return out;
 }
+
+// Roughness map (green channel multiplies the material's roughness).
+// Mixes patchy noise with the colour luminance (darker, dirtier areas read rougher), mapped to [min, max].
+export function roughnessFromCanvas(canvas, { min = 0.75, max = 1, mix = 0.5, period = 4, octaves = 4, seed = 1 } = {}) {
+  const w = canvas.width, h = canvas.height;
+  const src = canvas.getContext('2d').getImageData(0, 0, w, h).data;
+  const n = fbmGrid(w, h, { period, octaves, seed });
+  const out = new canvas.constructor();
+  out.width = w; out.height = h;
+  const og = out.getContext('2d');
+  const img = og.createImageData(w, h);
+  const d = img.data;
+  for (let i = 0, p = 0; i < n.length; i++, p += 4) {
+    const l = (0.299 * src[p] + 0.587 * src[p + 1] + 0.114 * src[p + 2]) / 255;
+    const v = mix * n[i] + (1 - mix) * (1 - l);          // 0..1
+    const r = (min + (max - min) * v) * 255;
+    d[p] = d[p + 1] = d[p + 2] = r;
+    d[p + 3] = 255;
+  }
+  og.putImageData(img, 0, 0);
+  return out;
+}
