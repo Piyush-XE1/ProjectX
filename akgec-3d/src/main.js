@@ -929,6 +929,45 @@ function addStackedBalconies(b, floors, h) {
   add(rails, iron);
 }
 
+// Main Block (Administration) facade, from its photo: a grey concrete frame with floor bands
+// and vertical piers along every edge of the outline. Merged into one mesh.
+function addConcreteFrame(b, floors, h) {
+  const ring = footprintPolygon(b);
+  const cx = ring.reduce((t, p) => t + p[0], 0) / ring.length;
+  const cz = ring.reduce((t, p) => t + p[1], 0) / ring.length;
+  const bands = [], piers = [];
+  const boxAt = (w, hh, d, x, y, z, ang) => {
+    const g = new THREE.BoxGeometry(w, hh, d);
+    g.rotateY(ang);
+    g.translate(x, y, z);
+    return g;
+  };
+  for (let i = 0; i < ring.length; i++) {
+    const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % ring.length];
+    const dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz);
+    if (L < 2) continue;
+    let nx = -dz / L, nz = dx / L;
+    const mx = (ax + bx) / 2, mz = (az + bz) / 2;
+    if ((mx - cx) * nx + (mz - cz) * nz < 0) { nx = -nx; nz = -nz; }
+    const ang = Math.atan2(-dz, dx);
+    for (let f = 1; f <= floors; f++) {
+      bands.push(boxAt(L, 0.35, 0.6, mx + nx * 0.2, f * (h / floors), mz + nz * 0.2, ang));
+    }
+    const n = Math.max(1, Math.floor(L / 5));
+    for (let k = 0; k < n; k++) {
+      const t = (k + 0.5) / n;
+      piers.push(boxAt(0.6, h, 0.7, ax + dx * t + nx * 0.35, h / 2, az + dz * t + nz * 0.35, ang));
+    }
+  }
+  const concrete = new THREE.MeshStandardMaterial({ color: '#8e9091', roughness: 0.9 });
+  for (const geos of [bands, piers]) {
+    if (!geos.length) continue;
+    const m = new THREE.Mesh(mergeGeometries(geos), concrete);
+    m.castShadow = m.receiveShadow = true;
+    scene.add(m);
+  }
+}
+
 function addBuilding(b) {
   const floors = b.floors ?? Math.max(1, Math.round((b.h ?? 10) / 3.6));
   const h = b.h ?? floors * 3.6;
@@ -946,6 +985,7 @@ function addBuilding(b) {
     if (b.photo) remapFacadeUV(geo);
     const mesh = new THREE.Mesh(geo, [roofM, wallM]);   // groups: 0 = roof, 1 = walls
     if (b.photo === 'cs') addStackedBalconies(b, floors, h);
+    if (b.photo === 'admin') addConcreteFrame(b, floors, h);
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.userData.building = b;
     scene.add(mesh);
