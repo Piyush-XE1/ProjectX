@@ -69,6 +69,7 @@ scene.add(sky);
 const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.5, 2000);
 
 
+
 const HOME_POS = new THREE.Vector3(-330, 280, 360);
 const HOME_TARGET = new THREE.Vector3(0, 0, -20);
 camera.position.copy(HOME_POS);
@@ -860,6 +861,23 @@ function addRoofDetails(b, top) {
   scene.add(inst);
 }
 
+// photo walls: one photo spans the whole facade (u across the footprint, v up the height),
+// instead of the default world-unit UVs that repeat the photo every metre
+function remapFacadeUV(geo) {
+  const P = geo.attributes.position, U = geo.attributes.uv;
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (let i = 0; i < P.count; i++) {
+    x0 = Math.min(x0, P.getX(i)); x1 = Math.max(x1, P.getX(i));
+    z0 = Math.min(z0, P.getZ(i)); z1 = Math.max(z1, P.getZ(i));
+    y0 = Math.min(y0, P.getY(i)); y1 = Math.max(y1, P.getY(i));
+  }
+  const sx = (x1 - x0) + (z1 - z0) || 1, sy = (y1 - y0) || 1;
+  for (let i = 0; i < P.count; i++) {
+    U.setXY(i, ((P.getX(i) - x0) + (P.getZ(i) - z0)) / sx, (P.getY(i) - y0) / sy);
+  }
+  U.needsUpdate = true;
+}
+
 function addBuilding(b) {
   const floors = b.floors ?? Math.max(1, Math.round((b.h ?? 10) / 3.6));
   const h = b.h ?? floors * 3.6;
@@ -874,22 +892,7 @@ function addBuilding(b) {
     if (!b.photo) for (const t of [wallM.map, wallM.emissiveMap]) t.repeat.set(1 / 4, floors / h);
     const outline = new THREE.Shape(footprintPolygon(b).map(([x, z]) => new THREE.Vector2(x, -z)));
     const geo = new THREE.ExtrudeGeometry(outline, { depth: h, bevelEnabled: false }).rotateX(-Math.PI / 2);
-    if (b.photo) {
-      // photo walls: one photo spans the whole facade (u across the footprint, v up the height),
-      // instead of the default world-unit UVs that repeat the photo every metre
-      const P = geo.attributes.position, U = geo.attributes.uv;
-      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-      for (let i = 0; i < P.count; i++) {
-        x0 = Math.min(x0, P.getX(i)); x1 = Math.max(x1, P.getX(i));
-        z0 = Math.min(z0, P.getZ(i)); z1 = Math.max(z1, P.getZ(i));
-        y0 = Math.min(y0, P.getY(i)); y1 = Math.max(y1, P.getY(i));
-      }
-      const sx = (x1 - x0) + (z1 - z0) || 1, sy = (y1 - y0) || 1;
-      for (let i = 0; i < P.count; i++) {
-        U.setXY(i, ((P.getX(i) - x0) + (P.getZ(i) - z0)) / sx, (P.getY(i) - y0) / sy);
-      }
-      U.needsUpdate = true;
-    }
+    if (b.photo) remapFacadeUV(geo);
     const mesh = new THREE.Mesh(geo, [roofM, wallM]);   // groups: 0 = roof, 1 = walls
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.userData.building = b;
@@ -953,9 +956,34 @@ function addArc(b) {
   const geo = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false, curveSegments: n }).rotateX(-Math.PI / 2);
   const wall = b.photo ? photoWall(b.photo) : facadeMaterial(tex, 1, h, floors);
   if (!b.photo) for (const t of [wall.map, wall.emissiveMap]) t.repeat.set(1 / 4, floors / h);   // one storey per tile
+  if (b.photo) remapFacadeUV(geo);
   const roof = new THREE.MeshStandardMaterial({ color: b.roofColor ?? '#7d838b', roughness: 1 });
   // ExtrudeGeometry groups: 0 = caps (roof), 1 = sides (facade)
   const mesh = new THREE.Mesh(geo, [roof, wall]);
+  // cream floor bands that project past the facade, as in the photo: one at each floor line and on the roof edge
+  const cream = new THREE.MeshStandardMaterial({ color: '#e6dcc6', roughness: 0.7 });
+  for (let f = 1; f <= floors; f++) {
+    const band = new THREE.Shape();
+    const Ro = R + 0.9, ri = r - 0.2, n2 = 48;
+    for (let i = 0; i <= n2; i++) { const a = (Math.PI * i) / n2; i ? band.lineTo(Ro * Math.cos(a), Ro * Math.sin(a)) : band.moveTo(Ro * Math.cos(a), Ro * Math.sin(a)); }
+    for (let i = n2; i >= 0; i--) { const a = (Math.PI * i) / n2; band.lineTo(ri * Math.cos(a), ri * Math.sin(a)); }
+    const bg = new THREE.ExtrudeGeometry(band, { depth: 0.35, bevelEnabled: false, curveSegments: n2 }).rotateX(-Math.PI / 2).translate(0, f * 3.6 - 0.2, 0);
+    const bm = new THREE.Mesh(bg, cream);
+    bm.castShadow = bm.receiveShadow = true;
+    mesh.add(bm);
+  }
+  // brick base piers with cream caps, under the outer edge
+  const brick = new THREE.MeshStandardMaterial({ color: '#a4502f', roughness: 0.85 });
+  for (let i = 0; i < 9; i++) {
+    const a = (Math.PI * (i + 0.5)) / 9;
+    const px = b.cx - (R + 0.7) * Math.cos(a), pz = b.cz + (R + 0.7) * Math.sin(a);
+    const pier = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.8, 1.1), brick);
+    pier.position.set(px, 0.9, pz);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.25, 1.3), cream);
+    cap.position.set(px, 1.92, pz);
+    pier.castShadow = cap.castShadow = true;
+    scene.add(pier, cap);
+  }
   mesh.position.set(b.cx, 0, b.cz);
   mesh.rotation.y = Math.PI;             // open side faces the plaza
   const colMat = new THREE.MeshStandardMaterial({ color: '#e0d6c2', roughness: 0.7 });
