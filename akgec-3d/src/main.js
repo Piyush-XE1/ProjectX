@@ -293,12 +293,14 @@ function facadeTextures(wall, style = 'brick') {
   return { day, emissive };
 }
 
-function facadeMaterial(tex, len, h) {
+function facadeMaterial(tex, len, h, floors) {
   const map = tex.day.clone();
   const emissiveMap = tex.emissive.clone();
   for (const t of [map, emissiveMap]) {
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(Math.max(1, Math.round(len / 4)), Math.max(1, Math.round(h / 4)));
+    // one texture tile = one storey, so every window row and slab line sits on a real floor
+    const rows = floors ?? Math.max(1, Math.round(h / 3.6));
+    t.repeat.set(Math.max(1, Math.round(len / 4)), rows);
     t.needsUpdate = true;
   }
   const m = new THREE.MeshStandardMaterial({
@@ -530,8 +532,9 @@ function addBuilding(b) {
   if (b.shape) {
     // U / L footprints: extrude the outline (same materials as the box version)
     const roofM = new THREE.MeshStandardMaterial({ color: '#7d838b', roughness: 1 });
-    const wallM = b.photo ? photoWall(b.photo) : facadeMaterial(tex, 1, 1);
-    if (!b.photo) for (const t of [wallM.map, wallM.emissiveMap]) t.repeat.set(1 / 4, 1 / 4);
+    const wallM = b.photo ? photoWall(b.photo) : facadeMaterial(tex, 1, h, floors);
+    // ExtrudeGeometry UVs: u runs along the outline, v runs up the extrusion depth (= height)
+    if (!b.photo) for (const t of [wallM.map, wallM.emissiveMap]) t.repeat.set(1 / 4, floors / h);
     const outline = new THREE.Shape(footprintPolygon(b).map(([x, z]) => new THREE.Vector2(x, -z)));
     const geo = new THREE.ExtrudeGeometry(outline, { depth: h, bevelEnabled: false }).rotateX(-Math.PI / 2);
     const mesh = new THREE.Mesh(geo, [roofM, wallM]);   // groups: 0 = roof, 1 = walls
@@ -544,7 +547,7 @@ function addBuilding(b) {
   }
   const geo = new THREE.BoxGeometry(b.w, h, b.d);
   geo.translate(0, h / 2, 0);
-  const side = (len) => (b.photo ? photoWall(b.photo) : facadeMaterial(tex, len, h));
+  const side = (len) => (b.photo ? photoWall(b.photo) : facadeMaterial(tex, len, h, floors));
   const roof = new THREE.MeshStandardMaterial({ color: '#7d838b', roughness: 1 });
   // BoxGeometry face order: +x, -x, +y, -y, +z, -z
   const mats = [side(b.d), side(b.d), roof, roof, side(b.w), side(b.w)];
@@ -574,8 +577,8 @@ function addArc(b) {
     shape.lineTo(r * Math.cos(a), r * Math.sin(a));
   }
   const geo = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false, curveSegments: n }).rotateX(-Math.PI / 2);
-  const wall = b.photo ? photoWall(b.photo) : facadeMaterial(tex, 1, 1);
-  if (!b.photo) for (const t of [wall.map, wall.emissiveMap]) t.repeat.set(1 / 4, 1 / 4);
+  const wall = b.photo ? photoWall(b.photo) : facadeMaterial(tex, 1, h, floors);
+  if (!b.photo) for (const t of [wall.map, wall.emissiveMap]) t.repeat.set(1 / 4, floors / h);   // one storey per tile
   const roof = new THREE.MeshStandardMaterial({ color: '#7d838b', roughness: 1 });
   // ExtrudeGeometry groups: 0 = caps (roof), 1 = sides (facade)
   const mesh = new THREE.Mesh(geo, [roof, wall]);
