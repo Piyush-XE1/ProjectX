@@ -1416,3 +1416,14 @@ window.addEventListener('resize', () => {
   composer.setSize(innerWidth, innerHeight);
   attachDepth();
 });
+
+// ---------------------------------------------------------------- opening view
+// The site opens in third person, behind the character, who stands just inside the
+// main gate and faces it. Esc returns to the orbit view; the button starts walking again.
+setWalking(true);
+camera.position.set(
+  player.x + Math.sin(game.camYaw) * 6,
+  2.8,
+  player.z + Math.cos(game.camYaw) * 6
+);
+camera.lookAt(player.x, 1.6, player.z);
