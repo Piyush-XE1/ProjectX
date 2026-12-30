@@ -27,8 +27,9 @@ const rectOf = ([minLat, minLon, maxLat, maxLon]) => {
   return { cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, w: Math.max(6, Math.abs(x1 - x0)), d: Math.max(6, Math.abs(z1 - z0)) };
 };
 
-// The gate sits across the AKGEC Road: 'across' runs perpendicular to the road at the gate.
-const gatePts = RAW_ROADS.find((r) => r.id === 1161583851).pts.map(([la, lo]) => ({ x: toX(lo), z: toZ(la) }));
+// The gate sits across the road at its start (the Library / TIFAC / Main Block road): 'across' runs
+// perpendicular to the road at the gate. The road's first point is the gate end.
+const gatePts = RAW_ROADS.find((r) => r.id === 1088701009).pts.map(([la, lo]) => ({ x: toX(lo), z: toZ(la) })).reverse();
 const gateEndPt = gatePts[gatePts.length - 1], gateNearPt = gatePts[gatePts.length - 2];
 const gateLen = Math.hypot(gateNearPt.x - gateEndPt.x, gateNearPt.z - gateEndPt.z);
 const GATE_AX = -(gateNearPt.z - gateEndPt.z) / gateLen;
@@ -66,19 +67,19 @@ export const BUILDINGS = [
     id: p.id, name: p.name, kind: p.kind, type: 'Event',
     cx: toX(p.lon), cz: toZ(p.lat), w: 36, d: 30,
   })),
-  // main gate at the north-western end of the AKGEC Road
+  // main gate at the start of the road past the Library, TIFAC and the Main Block
   {
     id: 'gate', name: 'Main Gate', kind: 'gate', type: 'Entrance',
     cx: toX(GATE_LATLON[1]), cz: toZ(GATE_LATLON[0]), w: 40, d: 20, h: 8, ax: GATE_AX, az: GATE_AZ,
   },
 ];
 
-// Player spawn: the first clear point along the AKGEC Road from the gate (at least 12 m
-// in), facing the gate. Starts at the gate end and walks back along the road.
+// Player spawn: the first clear point along the road from the gate (at least 12 m
+// in), facing the gate. Starts at the gate end and walks along the road.
 const solidAt = (x, z, pad) => BUILDINGS.some((b) =>
   (b.kind === 'building' || b.kind === 'arc') &&
   Math.abs(x - b.cx) < b.w / 2 + pad && Math.abs(z - b.cz) < b.d / 2 + pad);
-const fromGate = RAW_ROADS.find((r) => r.id === 1161583851).pts.map(([la, lo]) => ({ x: toX(lo), z: toZ(la) })).reverse();
+const fromGate = RAW_ROADS.find((r) => r.id === 1088701009).pts.map(([la, lo]) => ({ x: toX(lo), z: toZ(la) }));
 function alongRoad(pts, dist) {
   for (let i = 0; i + 1 < pts.length; i++) {
     const a = pts[i], b = pts[i + 1];
