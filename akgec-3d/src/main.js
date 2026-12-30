@@ -4,7 +4,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BUILDINGS, ROADS, SPAWN, toX, toZ } from './buildings.js';
 import { OSM_TREES } from './osm-outlines.js';
-import { applyNoise } from './noise.js';
+import { applyNoise, normalFromCanvas } from './noise.js';
 import { createMinimap } from './minimap.js';
 import { footprintPolygon, footprintRects } from './footprint.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
@@ -118,7 +118,24 @@ function cloneTex(t, rx, ry) {
   c.wrapS = c.wrapT = THREE.RepeatWrapping;
   c.repeat.set(rx, ry);
   c.needsUpdate = true;
+  if (t.userData.normal) c.userData.normal = cloneTex(t.userData.normal, rx, ry);
   return c;
+}
+// normal maps: baked from a texture's luminance and stored on t.userData.normal
+function normalTexture(canvas) {
+  const t = new THREE.CanvasTexture(canvas);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  return t;
+}
+function attachNormal(t, opts) {
+  t.userData.normal = normalTexture(normalFromCanvas(t.image, opts));
+  return t;
+}
+const nmap = (t) => t.userData.normal ?? null;
+// standard material with the texture's own normal map (same repeat as its colour map)
+function newSurface(map, roughness, extra = {}) {
+  return new THREE.MeshStandardMaterial({ map, normalMap: nmap(map), roughness, ...extra });
 }
 function paveTexture() {
   const t = canvasTexture(256, 256, (g) => {
@@ -164,17 +181,28 @@ function lawnTexture() {
 }
 // real campus photos (crops from scripts/make-photo-textures.mjs); fall back to a flat colour
 const texLoader = new THREE.TextureLoader();
-function loadPhoto(name, fallbackColor, noise = null) {
+function loadPhoto(name, fallbackColor, noise = null, normal = null) {
+  // placeholder flat normal (points straight up) until the photo has loaded
+  const flat = document.createElement('canvas');
+  flat.width = flat.height = 1;
+  flat.getContext('2d').fillStyle = 'rgb(128,128,255)';
+  flat.getContext('2d').fillRect(0, 0, 1, 1);
+  const nt = normalTexture(flat);
   const t = texLoader.load(`/photos/${name}.jpg`, (loaded) => {
-    if (!noise) return;
-    // procedural variation baked into the photo: shared by clones, since they share the source
+    // work on a canvas copy so the photo can be altered: clones share the source, so they update too
     const c = document.createElement('canvas');
     c.width = loaded.image.width; c.height = loaded.image.height;
     c.getContext('2d').drawImage(loaded.image, 0, 0);
-    applyNoise(c, noise);
-    loaded.source.data = c;
-    loaded.image = c;
-    loaded.needsUpdate = true;
+    if (noise) {
+      applyNoise(c, noise);
+      loaded.source.data = c;
+      loaded.image = c;
+      loaded.needsUpdate = true;
+    }
+    if (normal) {
+      nt.source.data = normalFromCanvas(c, normal);
+      nt.needsUpdate = true;
+    }
   }, undefined, () => {
     const c = document.createElement('canvas');
     c.width = c.height = 64;
@@ -187,17 +215,18 @@ function loadPhoto(name, fallbackColor, noise = null) {
   t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  t.userData.normal = nt;
   return t;
 }
 const photoWall = (name) => new THREE.MeshStandardMaterial({ map: loadPhoto(name, '#a9583f'), roughness: 0.85 });
-const paveBase = loadPhoto('path', '#b5654b', { amount: 0.12, period: 4, seed: 41, tint: [25, 10, 0], tintAmount: 8 });
-const asphaltBase = asphaltTexture();
-const lawnBase = loadPhoto('lawn', '#6f9d4a', { amount: 0.14, period: 6, seed: 53, tint: [35, 20, -8], tintAmount: 10 });
+const paveBase = loadPhoto('path', '#b5654b', { amount: 0.12, period: 4, seed: 41, tint: [25, 10, 0], tintAmount: 8 }, { strength: 4, invert: true });
+const asphaltBase = attachNormal(asphaltTexture(), { strength: 3 });
+const lawnBase = loadPhoto('lawn', '#6f9d4a', { amount: 0.14, period: 6, seed: 53, tint: [35, 20, -8], tintAmount: 10 }, { strength: 3 });
 // brick-paved footpath / plaza area on the ground
 function pavedArea(cx, cz, w, d, y) {
   const m = new THREE.Mesh(
     new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2),
-    new THREE.MeshStandardMaterial({ map: cloneTex(paveBase, Math.max(1, w / 3), Math.max(1, d / 3)), roughness: 0.9 })
+    newSurface(cloneTex(paveBase, Math.max(1, w / 3), Math.max(1, d / 3)), 0.9)
   );
   m.position.set(cx, y, cz);
   m.receiveShadow = true;
@@ -243,7 +272,7 @@ const box = (w, h, d, color, opts = {}) => {
 };
 
 // ---------------------------------------------------------------- ground
-const groundMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, map: cloneTex(lawnBase, 110, 110) });
+const groundMat = newSurface(cloneTex(lawnBase, 110, 110), 1, { color: '#ffffff' });
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(1100, 1100), groundMat);
 ground.rotation.x = -Math.PI / 2;
 ground.receiveShadow = true;
@@ -256,14 +285,14 @@ function roadBox(x1, z1, x2, z2, width = 7) {
   const w = Math.abs(x2 - x1) || width;
   const d = Math.abs(z2 - z1) || width;
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.12, d),
-    new THREE.MeshStandardMaterial({ map: cloneTex(asphaltBase, Math.max(1, w / 12), Math.max(1, d / 12)), roughness: 0.95 }));
+    newSurface(cloneTex(asphaltBase, Math.max(1, w / 12), Math.max(1, d / 12)), 0.95));
   m.position.set(cx, 0.06, cz);
   m.receiveShadow = true;
   scene.add(m);
 }
 // road and footpath surfaces follow the OSM polylines (one box per segment)
-const roadSurface = new THREE.MeshStandardMaterial({ map: asphaltBase, roughness: 0.95 });
-const pathSurface = new THREE.MeshStandardMaterial({ map: paveBase, roughness: 0.9 });
+const roadSurface = newSurface(asphaltBase, 0.95);
+const pathSurface = newSurface(paveBase, 0.9);
 function segmentMesh(a, b, width, y, material) {
   const dx = b.x - a.x, dz = b.z - a.z;
   const len = Math.hypot(dx, dz);
@@ -337,13 +366,15 @@ function facadeTextures(wall, style = 'brick') {
       }
     }
   }, { amount: 0.08, period: 8, octaves: 5, seed: 5, persistence: 0.55 });
+  attachNormal(day, { strength: style === 'concrete' ? 1.5 : 4 });
   return { day, emissive };
 }
 
 function facadeMaterial(tex, len, h, floors) {
   const map = tex.day.clone();
   const emissiveMap = tex.emissive.clone();
-  for (const t of [map, emissiveMap]) {
+  const normalMap = tex.day.userData.normal.clone();
+  for (const t of [map, emissiveMap, normalMap]) {
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     // one texture tile = one storey, so every window row and slab line sits on a real floor
     const rows = floors ?? Math.max(1, Math.round(h / 3.6));
@@ -351,7 +382,7 @@ function facadeMaterial(tex, len, h, floors) {
     t.needsUpdate = true;
   }
   const m = new THREE.MeshStandardMaterial({
-    map, emissiveMap, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 0,
+    map, emissiveMap, normalMap, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 0,
     roughness: 0.8, metalness: 0.02,
   });
   litMaterials.push(m);
@@ -455,7 +486,7 @@ function addZone(b) {
     const r = Math.min(w, d) / 2;
     mesh = new THREE.Mesh(
       new THREE.CircleGeometry(r, 48).rotateX(-Math.PI / 2),
-      new THREE.MeshStandardMaterial({ map: cloneTex(paveBase, 5, 5), roughness: 0.9 })
+      newSurface(cloneTex(paveBase, 5, 5), 0.9)
     );
     mesh.position.set(cx, 0.05, cz);
     mesh.receiveShadow = true;
@@ -519,7 +550,7 @@ function addZone(b) {
       scene.add(pole, board, rim);
     }
   } else if (b.kind === 'lawn') {
-    const tex = zoneTexture(w, d, drawLawn);
+    const tex = attachNormal(zoneTexture(w, d, drawLawn), { strength: 2 });
     if (b.poly) {
       // real grass outline (OSM): shape in the ground plane, texture mapped over its bounding box
       const shape = new THREE.Shape(b.poly.map(([x, z]) => new THREE.Vector2(x, -z)));
@@ -528,12 +559,12 @@ function addZone(b) {
       const pos = geo.attributes.position, uv = geo.attributes.uv;
       for (let i = 0; i < pos.count; i++) uv.setXY(i, (pos.getX(i) - x0) / w, (z1 - pos.getZ(i)) / d);
       uv.needsUpdate = true;
-      mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, roughness: 1 }));
+      mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, normalMap: nmap(tex), roughness: 1 }));
       mesh.position.set(0, 0.06, 0);
     } else {
       mesh = new THREE.Mesh(
         new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2),
-        new THREE.MeshStandardMaterial({ map: tex, roughness: 1 })
+        new THREE.MeshStandardMaterial({ map: tex, normalMap: nmap(tex), roughness: 1 })
       );
       mesh.position.set(cx, 0.06, cz);
       hedgeRect(cx, cz, w, d);

@@ -79,3 +79,39 @@ export function applyNoise(canvas, opts = {}) {
   g.putImageData(img, 0, 0);
   return canvas;
 }
+
+// Tangent-space normal map from a canvas, treating luminance as height (a bump map baked to normals).
+// strength: how steep the bumps look. invert: flip height (e.g. recessed mortar in pavers).
+// Edges wrap, so the normal map tiles like its source.
+export function normalFromCanvas(canvas, { strength = 3, invert = false } = {}) {
+  const w = canvas.width, h = canvas.height;
+  const src = canvas.getContext('2d').getImageData(0, 0, w, h).data;
+  const hgt = new Float32Array(w * h);
+  for (let i = 0, p = 0; i < hgt.length; i++, p += 4) {
+    const l = (0.299 * src[p] + 0.587 * src[p + 1] + 0.114 * src[p + 2]) / 255;
+    hgt[i] = invert ? 1 - l : l;
+  }
+  const out = new canvas.constructor();
+  out.width = w; out.height = h;
+  const og = out.getContext('2d');
+  const img = og.createImageData(w, h);
+  const d = img.data;
+  for (let y = 0; y < h; y++) {
+    const ym = (y + h - 1) % h, yp = (y + 1) % h;
+    for (let x = 0; x < w; x++) {
+      const xm = (x + w - 1) % w, xp = (x + 1) % w;
+      const dx = (hgt[y * w + xp] - hgt[y * w + xm]) * 0.5;
+      const dy = (hgt[yp * w + x] - hgt[ym * w + x]) * 0.5;   // image rows run downwards
+      let nx = -dx * strength, ny = dy * strength, nz = 1;
+      const len = Math.hypot(nx, ny, nz);
+      nx /= len; ny /= len; nz /= len;
+      const p = (y * w + x) * 4;
+      d[p] = (nx * 0.5 + 0.5) * 255;
+      d[p + 1] = (ny * 0.5 + 0.5) * 255;
+      d[p + 2] = (nz * 0.5 + 0.5) * 255;
+      d[p + 3] = 255;
+    }
+  }
+  og.putImageData(img, 0, 0);
+  return out;
+}
