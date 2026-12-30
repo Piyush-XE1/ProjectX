@@ -473,16 +473,29 @@ function addZone(b) {
       scene.add(pole, board, rim);
     }
   } else if (b.kind === 'lawn') {
-    mesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2),
-      new THREE.MeshStandardMaterial({ map: zoneTexture(w, d, drawLawn), roughness: 1 })
-    );
-    mesh.position.set(cx, 0.06, cz);
+    const tex = zoneTexture(w, d, drawLawn);
+    if (b.poly) {
+      // real grass outline (OSM): shape in the ground plane, texture mapped over its bounding box
+      const shape = new THREE.Shape(b.poly.map(([x, z]) => new THREE.Vector2(x, -z)));
+      const geo = new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2);
+      const x0 = cx - w / 2, z1 = cz + d / 2;
+      const pos = geo.attributes.position, uv = geo.attributes.uv;
+      for (let i = 0; i < pos.count; i++) uv.setXY(i, (pos.getX(i) - x0) / w, (z1 - pos.getZ(i)) / d);
+      uv.needsUpdate = true;
+      mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, roughness: 1 }));
+      mesh.position.set(0, 0.06, 0);
+    } else {
+      mesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2),
+        new THREE.MeshStandardMaterial({ map: tex, roughness: 1 })
+      );
+      mesh.position.set(cx, 0.06, cz);
+      hedgeRect(cx, cz, w, d);
+    }
     addBench(cx - 14, cz, Math.PI / 2);
     addBench(cx + 14, cz, Math.PI / 2);
     addBench(cx, cz - 12, 0);
     addBench(cx, cz + 12, 0);
-    hedgeRect(cx, cz, w, d);
   } else if (b.kind === 'gate') {
     // Main gate, modelled on the entrance: brick piers and low walls, a flat steel canopy on
     // brick columns, flagpoles and a guard hut. Built across the road (b.ax, b.az).
