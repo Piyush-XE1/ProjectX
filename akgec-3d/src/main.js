@@ -1076,7 +1076,14 @@ window.addEventListener('keydown', (e) => {
   if (game.walking && e.code === 'Escape') setWalking(false);
 });
 window.addEventListener('keyup', (e) => { keys[e.code] = false; });
-renderer.domElement.addEventListener('pointerdown', () => { if (game.walking) game.dragging = true; });
+const walkHint = document.getElementById('hud-keys');
+const HINT_KEYS = walkHint.textContent;
+renderer.domElement.addEventListener('pointerdown', () => {
+  if (game.walking) game.dragging = true;
+  walkHint.textContent = HINT_KEYS;   // the click gives the page keyboard focus
+});
+// keys held when the window loses focus would otherwise stay stuck
+window.addEventListener('blur', () => { for (const k of Object.keys(keys)) keys[k] = false; });
 window.addEventListener('pointerup', () => { game.dragging = false; });
 renderer.domElement.addEventListener('pointermove', (e) => {
   if (game.walking && game.dragging) game.camYaw -= e.movementX * 0.006;
@@ -1421,6 +1428,10 @@ window.addEventListener('resize', () => {
 // The site opens in third person, behind the character, who stands just inside the
 // main gate and faces it. Esc returns to the orbit view; the button starts walking again.
 setWalking(true);
+renderer.domElement.setAttribute('tabindex', '0');
+renderer.domElement.focus({ preventScroll: true });
+window.focus();
+walkHint.textContent = 'Click the campus once, then use WASD to walk';
 camera.position.set(
   player.x + Math.sin(game.camYaw) * 6,
   2.8,
