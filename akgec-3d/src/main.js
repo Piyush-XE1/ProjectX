@@ -8,6 +8,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 
 // ---------------------------------------------------------------- renderer
 const app = document.getElementById('app');
@@ -1402,6 +1403,13 @@ const VolumetricFog = {
 };
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
+// ambient occlusion: soft darkening where walls meet ground and in building recesses (radius in metres)
+const aoPass = new GTAOPass(scene, camera, innerWidth, innerHeight);
+aoPass.output = GTAOPass.OUTPUT.Default;
+aoPass.blendIntensity = 0.85;
+aoPass.updateGtaoMaterial({ radius: 3.0, distanceExponent: 1.6, thickness: 2.0, scale: 1.0, samples: 16 });
+aoPass.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 });
+composer.addPass(aoPass);
 const fogPass = new ShaderPass(VolumetricFog);
 composer.addPass(fogPass);
 composer.addPass(new OutputPass());
