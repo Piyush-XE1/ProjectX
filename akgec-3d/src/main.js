@@ -1009,6 +1009,27 @@ function addAmphi(b) {
   b.top = 3;
 }
 
+// Faith Centre roof, from its photo: a grey conical roof on eight sides, a white eave ring
+// and a glass lantern at the top. Sits on the walls at height h.
+function addFaithRoof(b, h) {
+  const g = new THREE.Group();
+  const grey = new THREE.MeshStandardMaterial({ color: '#8d9194', roughness: 0.9 });
+  const white = new THREE.MeshStandardMaterial({ color: '#eef1f2', roughness: 0.6 });
+  const glass = new THREE.MeshStandardMaterial({ color: '#7fb7d9', roughness: 0.2, metalness: 0.3 });
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(14.5, 7, 8, 1), grey);
+  cone.position.y = h + 3.5;
+  cone.rotation.y = Math.PI / 8;
+  const eave = new THREE.Mesh(new THREE.CylinderGeometry(16.5, 16.5, 0.5, 8), white);
+  eave.position.y = h + 0.25;
+  eave.rotation.y = Math.PI / 8;
+  const lantern = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 3.2, 2, 8), glass);
+  lantern.position.y = h + 7.6;
+  g.add(cone, eave, lantern);
+  g.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+  g.position.set(b.cx, 0, b.cz);
+  scene.add(g);
+}
+
 // ---------------------------------------------------------------- build campus
 for (const b of BUILDINGS) {
   if (b.kind === 'building' || b.kind === 'arc') solids.push(...footprintRects(b));
@@ -1017,6 +1038,7 @@ for (const b of BUILDINGS) {
   else if (b.kind === 'amphi') addAmphi(b);
   else addZone(b);
   const top = (b.kind === 'building' || b.kind === 'arc') ? (b.h ?? b.floors * 3.6) : (b.kind === 'amphi' ? 4 : 0);
+  if (b.id === 'faith') addFaithRoof(b, top);
   if (b.name) {
     const label = makeLabel(b.name);
     label.position.set(b.cx, top + 9, b.cz);
