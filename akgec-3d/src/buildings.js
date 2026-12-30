@@ -27,9 +27,9 @@ const rectOf = ([minLat, minLon, maxLat, maxLon]) => {
   return { cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, w: Math.max(6, Math.abs(x1 - x0)), d: Math.max(6, Math.abs(z1 - z0)) };
 };
 
-// The gate sits across the road at its start (the Library / TIFAC / Main Block road): 'across' runs
-// perpendicular to the road at the gate. The road's first point is the gate end.
-const gatePts = RAW_ROADS.find((r) => r.id === 1088701009).pts.map(([la, lo]) => ({ x: toX(lo), z: toZ(la) })).reverse();
+// The gate sits across the road at the Main Block / TIFAC / MCA junction (start of gate road A): 'across' runs
+// perpendicular to the road at the gate. The path's last point is the gate end.
+const gatePts = RAW_ROADS.find((r) => r.id === 900000001).pts.map(([la, lo]) => ({ x: toX(lo), z: toZ(la) })).reverse();
 const gateEndPt = gatePts[gatePts.length - 1], gateNearPt = gatePts[gatePts.length - 2];
 const gateLen = Math.hypot(gateNearPt.x - gateEndPt.x, gateNearPt.z - gateEndPt.z);
 const GATE_AX = -(gateNearPt.z - gateEndPt.z) / gateLen;
@@ -79,7 +79,7 @@ export const BUILDINGS = [
 const solidAt = (x, z, pad) => BUILDINGS.some((b) =>
   (b.kind === 'building' || b.kind === 'arc') &&
   Math.abs(x - b.cx) < b.w / 2 + pad && Math.abs(z - b.cz) < b.d / 2 + pad);
-const fromGate = RAW_ROADS.find((r) => r.id === 1088701009).pts.map(([la, lo]) => ({ x: toX(lo), z: toZ(la) }));
+const fromGate = RAW_ROADS.find((r) => r.id === 900000001).pts.map(([la, lo]) => ({ x: toX(lo), z: toZ(la) }));
 function alongRoad(pts, dist) {
   for (let i = 0; i + 1 < pts.length; i++) {
     const a = pts[i], b = pts[i + 1];
