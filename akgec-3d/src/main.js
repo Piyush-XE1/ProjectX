@@ -1094,7 +1094,10 @@ function setWalking(on) {
   playerModel.visible = on;
   if (on) {
     ui.info.hidden = true;
-    player.vx = 0; player.vz = 0;
+    // start just inside the main gate (gate is at z=-165), facing it, camera behind
+    player.x = -150; player.z = -152; player.vx = 0; player.vz = 0;
+    game.camYaw = 0;
+    playerModel.rotation.y = Math.PI;
     playerModel.position.set(player.x, 0, player.z);
   } else {
     flyTo(HOME_POS, HOME_TARGET);
