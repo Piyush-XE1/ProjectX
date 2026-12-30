@@ -4,6 +4,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BUILDINGS, ROADS, SPAWN, toX, toZ } from './buildings.js';
 import { OSM_TREES } from './osm-outlines.js';
+import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { applyNoise, normalFromCanvas, roughnessFromCanvas } from './noise.js';
 import { createMinimap } from './minimap.js';
 import { footprintPolygon, footprintRects } from './footprint.js';
@@ -89,6 +90,36 @@ Object.assign(sun.shadow.camera, { left: -520, right: 520, top: 520, bottom: -52
 sun.shadow.camera.updateProjectionMatrix();
 sun.shadow.bias = -0.0005;
 scene.add(sun);
+
+// ---------------------------------------------------------------- water caustics
+// Tileable light-network pattern (periodic sines only, so it repeats without seams). Drawn additively
+// over the water and scrolled in frame(), so the light appears to ripple.
+let causticTex = null;
+function getCausticTexture() {
+  if (causticTex) return causticTex;
+  const N = 256;
+  const c = document.createElement('canvas');
+  c.width = c.height = N;
+  const g = c.getContext('2d');
+  const img = g.createImageData(N, N);
+  const TAU = Math.PI * 2;
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      const u = x / N, v = y / N;
+      const a = 0.5 + 0.5 * Math.sin(TAU * (4 * u + 0.4 * Math.sin(TAU * 3 * v)));
+      const b = 0.5 + 0.5 * Math.sin(TAU * (5 * v + 0.4 * Math.sin(TAU * 4 * u)));
+      const k = Math.pow(a * b, 2.5);                 // bright thin lines where the two waves overlap
+      const p = (y * N + x) * 4;
+      img.data[p] = 255; img.data[p + 1] = 245; img.data[p + 2] = 210;
+      img.data[p + 3] = Math.round(255 * Math.min(1, k * 1.4));
+    }
+  }
+  g.putImageData(img, 0, 0);
+  causticTex = new THREE.CanvasTexture(c);
+  causticTex.wrapS = causticTex.wrapT = THREE.RepeatWrapping;
+  causticTex.repeat.set(2, 2);
+  return causticTex;
+}
 
 // ---------------------------------------------------------------- subsurface scattering (cheap, no extra pass)
 // Light passes softly around the terminator, and light arriving from behind a surface (through leaves,
@@ -542,11 +573,19 @@ function addZone(b) {
     const basin = box(12, 0.8, 12, 0, { color: '#bfc7cc' });
     basin.geometry.dispose(); basin.geometry = new THREE.CylinderGeometry(6, 6, 0.8, 32);
     basin.position.set(cx, 0.4, cz); scene.add(basin);
-    const water = new THREE.Mesh(
-      new THREE.CylinderGeometry(5.4, 5.4, 0.2, 32),
-      new THREE.MeshStandardMaterial({ color: '#3fa7d6', transparent: true, opacity: 0.8, roughness: 0.1, metalness: 0.2 })
-    );
-    water.position.set(cx, 0.75, cz); scene.add(water);
+    // planar reflection of the sky and the trees around the basin
+    const mirror = new Reflector(new THREE.CircleGeometry(5.4, 32), {
+      clipBias: 0.003, textureWidth: 512, textureHeight: 512, color: 0x6fb8d8,
+    });
+    mirror.rotation.x = -Math.PI / 2;
+    mirror.position.set(cx, 0.8, cz); scene.add(mirror);
+    // caustic light on the water surface (additive, scrolled each frame)
+    const causticMat = new THREE.MeshBasicMaterial({
+      map: getCausticTexture(), transparent: true, opacity: 0.85, depthWrite: false,
+      blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    });
+    const caustic = new THREE.Mesh(new THREE.CircleGeometry(5.4, 32).rotateX(-Math.PI / 2), causticMat);
+    caustic.position.set(cx, 0.81, cz); scene.add(caustic);
     const jet = new THREE.Mesh(
       new THREE.CylinderGeometry(0.25, 0.4, 3, 8),
       new THREE.MeshStandardMaterial({ color: '#bfe9ff', transparent: true, opacity: 0.7 })
@@ -1793,6 +1832,7 @@ function frame() {
   for (const c of cars) updateCar(c, simDt);
   const jetScale = 0.6 + 0.4 * Math.sin(elapsed * 4);
   for (const j of fountainParts) j.scale.y = jetScale;
+  if (causticTex) { causticTex.offset.set(elapsed * 0.03, elapsed * 0.02); }
 
   if (fly) {
     fly.t = Math.min(1, fly.t + dt / 1.2);
