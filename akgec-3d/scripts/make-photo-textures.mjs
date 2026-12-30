@@ -12,8 +12,10 @@ const OUT = join(import.meta.dirname, '..', 'public', 'photos');
 // [output name, source file, left, top, width, height] as fractions of the source image
 const CROPS = [
   ['admin', 'akgec-ghaziabad-campus-aerial-view-1.jpg', 0.54, 0.30, 0.30, 0.38],
-  ['lt', 'akgec-ghaziabad-campus-aerial-view-1.jpg', 0.0, 0.28, 0.22, 0.46],
-  ['cs', 'akgec-ghaziabad-campus-aerial-view-1.jpg', 0.21, 0.18, 0.23, 0.5],
+  // ground-level photos from the college's visual tour (the official CS/IT, Mechanical and Lecture Complex images)
+  ['cs', 'akgec-ac-in-wp-content-uploads-2019-05-c-3.jpg', 0.0, 0.0, 1.0, 1.0],
+  ['mech', 'akgec-ac-in-wp-content-uploads-2019-05-m-2.jpg', 0.0, 0.0, 1.0, 1.0],
+  ['lt', 'akgec-ac-in-wp-content-uploads-2019-05-l-1.jpg', 0.0, 0.0, 1.0, 1.0],
   ['hostel', 'akgec-ghaziabad-campus-aerial-view-2.jpg', 0.0, 0.1, 0.5, 0.5],
   ['path', 'akgec-ghaziabad-campus-aerial-view-2.jpg', 0.6, 0.45, 0.14, 0.5],
   ['lawn', 'akgec-ghaziabad-campus-aerial-view-3.jpg', 0.36, 0.8, 0.14, 0.18],

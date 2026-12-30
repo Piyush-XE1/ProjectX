@@ -57,7 +57,7 @@ export const BLOCKS = [
   { id: 'faith', name: 'Faith Centre', b: [28.6774307,77.5018692,28.6776827,77.5021701], type: 'Facility' },
   { id: 'mess', name: 'Mess (AKGEC)', b: [28.6742214,77.5035516,28.6745589,77.5039352], type: 'Food' },
   { id: 'workshop', name: 'Workshop (AKGEC)', b: [28.6763325,77.5021104,28.6765102,77.5024471], type: 'Academic' },
-  { id: 'mech', name: 'Mechanical Block (AKGEC)', b: [28.6762825,77.5015508,28.6770209,77.5021489], levels: 3, type: 'Academic' },
+  { id: 'mech', name: 'Mechanical Block (AKGEC)', photo: 'mech', b: [28.6762825,77.5015508,28.6770209,77.5021489], levels: 3, type: 'Academic' },
   { id: 'mech-canteen', name: 'Mechanical Canteen', b: [28.6764636,77.5012496,28.6766726,77.5015349], levels: 1, type: 'Food' },
   { id: 'water-tank', name: 'Water Tank', b: [28.6766323,77.5018473,28.6767524,77.5019849], levels: 1, type: 'Facility' },
   { id: 'tifac', name: 'TIFAC Core', b: [28.6764270,77.4999273,28.6766765,77.5003135], type: 'Facility' },
