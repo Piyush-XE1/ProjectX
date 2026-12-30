@@ -531,6 +531,34 @@ function addZone(b) {
 const solarMat = new THREE.MeshStandardMaterial({ color: '#23406e', roughness: 0.35, metalness: 0.45 });
 const tankMat = new THREE.MeshStandardMaterial({ color: '#c9ced6', roughness: 0.6, metalness: 0.2 });
 const SOLAR_TYPES = new Set(['Academic', 'Hostel']);
+
+// parapet: a low wall along the roof edge (visible on the campus photos), per outline edge
+const parapetMat = new THREE.MeshStandardMaterial({ color: '#cfc6b2', roughness: 0.9 });
+function addParapet(b, top) {
+  let ring = b.poly ?? footprintPolygon(b);
+  if (!ring) {
+    const x0 = b.cx - b.w / 2, x1 = b.cx + b.w / 2, z0 = b.cz - b.d / 2, z1 = b.cz + b.d / 2;
+    ring = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
+  }
+  const H = 0.9, T = 0.35, edges = [];
+  for (let i = 0; i < ring.length; i++) {
+    const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % ring.length];
+    const L = Math.hypot(bx - ax, bz - az);
+    if (L < 0.5) continue;
+    edges.push({ mx: (ax + bx) / 2, mz: (az + bz) / 2, L, theta: Math.atan2(-(bz - az), bx - ax) });
+  }
+  if (!edges.length) return;
+  const inst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, H, T), parapetMat, edges.length);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
+  edges.forEach((e, i) => {
+    q.setFromEuler(new THREE.Euler(0, e.theta, 0));
+    sc.set(e.L, 1, 1);
+    m.compose(new THREE.Vector3(e.mx, top + H / 2, e.mz), q, sc);
+    inst.setMatrixAt(i, m);
+  });
+  inst.castShadow = true; inst.receiveShadow = true;
+  scene.add(inst);
+}
 function addRoofDetails(b, top) {
   if (b.kind !== 'building') return;
   if (b.id === 'water-tank') {
@@ -541,6 +569,7 @@ function addRoofDetails(b, top) {
     return;
   }
   if (!SOLAR_TYPES.has(b.type)) return;
+  addParapet(b, top);
   // panel grid over the real footprint, keeping 2.5 m from the edge
   const rects = footprintRects(b);
   const inside = (x, z) => rects.some((r) => x > r.minX + 2.5 && x < r.maxX - 2.5 && z > r.minZ + 2.5 && z < r.maxZ - 2.5);
