@@ -566,7 +566,7 @@ for (let i = 0; i < STUDENTS; i++) {
     group: makeStudent(),
     node: randInt(NODES.length),
     path: [], seg: 0, d: 0,
-    ox: 0, oz: 0, kvx: 0, kvz: 0, knockT: 0,
+    ox: 0, oz: 0,
     speed: rand(1.1, 1.6),
     mode: 'inside', timer: rand(0, 8),
   };
@@ -586,15 +586,6 @@ function enterBuilding(w) {
   w.group.visible = false;
 }
 function updateWalker(w, dt) {
-  // knockback: slide, fall over, then get up
-  if (w.knockT > 0) {
-    w.knockT -= dt;
-    w.ox += w.kvx * dt; w.oz += w.kvz * dt;
-    const damp = Math.exp(-5 * dt); w.kvx *= damp; w.kvz *= damp;
-    const t = Math.max(0, w.knockT);
-    w.group.rotation.x = Math.max(0, Math.min(Math.PI / 2, (1.8 - t) * 8, t * 8));
-    if (w.knockT <= 0) { w.knockT = 0; w.group.rotation.x = 0; }
-  }
   const decay = Math.exp(-2 * dt); w.ox *= decay; w.oz *= decay;
   if (w.mode === 'inside') {
     w.timer -= dt;
@@ -694,7 +685,7 @@ const ui = {
   rotate: document.getElementById('btn-rotate'),
   labels: document.getElementById('btn-labels'),
   reset: document.getElementById('btn-reset'),
-  play: document.getElementById('btn-play'),
+  walk: document.getElementById('btn-walk'),
   list: document.getElementById('list'),
   info: document.getElementById('info'),
   stats: document.getElementById('stats'),
@@ -731,7 +722,7 @@ ui.labels.onclick = () => {
   ui.labels.classList.toggle('active', !labelsOn);
 };
 ui.reset.onclick = () => { ui.info.hidden = true; flyTo(HOME_POS, HOME_TARGET); };
-ui.play.onclick = () => setMode(game.mode === 'play' ? 'orbit' : 'play');
+ui.walk.onclick = () => setWalking(!game.walking);
 document.getElementById('info-close').onclick = () => { ui.info.hidden = true; };
 
 // sidebar list
@@ -752,7 +743,7 @@ function select(b) {
   document.getElementById('info-floors').textContent =
     b.kind === 'building' ? `${b.floors ?? Math.round(b.h / 3.6)} (approx. ${Math.round(b.top ?? b.h ?? 0)} m tall)` : '-';
   document.getElementById('info-size').textContent = `${b.w} m x ${b.d} m`;
-  if (game.mode === 'orbit') flyToBuilding(b);
+  if (!game.walking) flyToBuilding(b);
 }
 
 // camera fly-to
@@ -789,7 +780,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   const moved = Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y);
   downAt = null;
   if (moved > 5) return;
-  if (game.mode !== 'play') {
+  if (!game.walking) {
     const b = pointerHit(e);
     if (b) select(b);
   }
@@ -798,48 +789,37 @@ renderer.domElement.addEventListener('pointermove', (e) => {
   renderer.domElement.style.cursor = pointerHit(e) ? 'pointer' : 'grab';
 });
 
-// ================================================================ PLAY MODE (walk around, drive, mission)
-const TOTAL_ITEMS = 12;
-const GATE = { x: -150, z: -165 };
-const game = { mode: 'orbit', score: 0, bonks: 0, collected: 0, stage: 0, camYaw: 0.8, dragging: false, toast: '', toastT: 0 };
+// ================================================================ WALK AROUND CAMPUS
+// A free-walking visitor. Students keep going about their day and step aside for you.
+const game = { walking: false, camYaw: 0.8, dragging: false };
 const keys = {};
 const down = (...codes) => codes.some((c) => keys[c]);
-const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-const hud = {
-  root: document.getElementById('hud'),
-  mission: document.getElementById('hud-mission'),
-  score: document.getElementById('hud-score'),
-  speed: document.getElementById('hud-speed'),
-  prompt: document.getElementById('hud-prompt'),
-  toast: document.getElementById('hud-toast'),
-};
+const WALK_SPEED = 2.2;   // m/s, normal walking pace
+const RUN_SPEED = 5;      // m/s, brisk walk
+const hudRoot = document.getElementById('hud');
 
-// you: a student in yellow, and a red car on the entrance road
+// you (a visitor in blue)
 const playerModel = makeStudent();
-playerModel.children[0].material.color.set('#ffcc00');
+playerModel.children[0].material.color.set('#2d6cdf');
 playerModel.visible = false;
-const player = { x: -143, z: -140, vx: 0, vz: 0, inCar: false, legPhase: 0 };
-// car heading theta: forward = (cos theta, sin theta)
-const carState = { x: -150, z: -140, theta: -Math.PI / 2, speed: 0, mesh: makeCar('#e53935') };
-scene.add(carState.mesh);
+const player = { x: 60, z: -14, vx: 0, vz: 0, legPhase: 0 };
 
-// certificates to collect
-const itemGeo = new THREE.OctahedronGeometry(0.6);
-const itemMat = new THREE.MeshStandardMaterial({ color: '#ffd54a', emissive: '#ff9800', emissiveIntensity: 0.6, roughness: 0.3, metalness: 0.5 });
-let items = [];
+// a car parked by the main gate (static, you can't drive it)
+const parkedCar = makeCar('#e53935');
+parkedCar.position.set(-146, 0, -140);
+parkedCar.rotation.y = -Math.PI / 2;
+scene.add(parkedCar);
+circles.push({ x: -146, z: -140, r: 2.1 });
 
 window.addEventListener('keydown', (e) => {
   keys[e.code] = true;
-  if (game.mode !== 'play') return;
-  if (e.code === 'Escape') setMode('orbit');
-  if (e.code === 'KeyE' && !e.repeat) interact();
-  if (e.code === 'KeyR' && !e.repeat) restartMission();
+  if (game.walking && e.code === 'Escape') setWalking(false);
 });
 window.addEventListener('keyup', (e) => { keys[e.code] = false; });
-renderer.domElement.addEventListener('pointerdown', () => { if (game.mode === 'play') game.dragging = true; });
+renderer.domElement.addEventListener('pointerdown', () => { if (game.walking) game.dragging = true; });
 window.addEventListener('pointerup', () => { game.dragging = false; });
 renderer.domElement.addEventListener('pointermove', (e) => {
-  if (game.mode === 'play' && game.dragging) game.camYaw -= e.movementX * 0.006;
+  if (game.walking && game.dragging) game.camYaw -= e.movementX * 0.006;
 });
 
 // circle-vs-world collision. Pushes obj {x,z} out of buildings and obstacles.
@@ -881,17 +861,6 @@ function resolve(obj, r) {
   return hit;
 }
 
-function knockWalker(w, fx, fz, power) {
-  if (w.knockT > 0) return;
-  const dx = w.group.position.x - fx, dz = w.group.position.z - fz;
-  const L = Math.hypot(dx, dz) || 1;
-  w.kvx = (dx / L) * power; w.kvz = (dz / L) * power;
-  w.knockT = 1.8;
-}
-
-function showToast(msg) { game.toast = msg; game.toastT = 2.5; }
-const currentPos = () => (player.inCar ? { x: carState.x, z: carState.z } : { x: player.x, z: player.z });
-
 function walkPlayer(dt) {
   let ix = 0, iz = 0;
   if (down('KeyW', 'ArrowUp')) iz += 1;
@@ -902,9 +871,9 @@ function walkPlayer(dt) {
   const s = Math.sin(game.camYaw), c = Math.cos(game.camYaw);
   let dx = c * ix - s * iz, dz = -s * ix - c * iz;
   const L = Math.hypot(dx, dz);
-  const maxS = down('ShiftLeft', 'ShiftRight') ? 8 : 4.2;
+  const maxS = down('ShiftLeft', 'ShiftRight') ? RUN_SPEED : WALK_SPEED;
   if (L > 0) { dx /= L; dz /= L; }
-  const k = 1 - Math.exp(-10 * dt);
+  const k = 1 - Math.exp(-8 * dt);
   player.vx += (dx * maxS * (L > 0 ? 1 : 0) - player.vx) * k;
   player.vz += (dz * maxS * (L > 0 ? 1 : 0) - player.vz) * k;
   player.x += player.vx * dt;
@@ -912,172 +881,51 @@ function walkPlayer(dt) {
   resolve(player, 0.5);
 
   const sp = Math.hypot(player.vx, player.vz);
-  if (sp > 0.3) playerModel.rotation.y = Math.atan2(player.vx, player.vz);
-  player.legPhase += dt * sp * 2.5;
+  if (sp > 0.1) playerModel.rotation.y = Math.atan2(player.vx, player.vz);
+  player.legPhase += dt * sp * 2.2;
   const legs = playerModel.children;
-  const swing = sp > 0.3 ? Math.sin(player.legPhase) * 0.6 : 0;
+  const swing = sp > 0.1 ? Math.sin(player.legPhase) * 0.5 : 0;
   legs[2].rotation.x = swing; legs[3].rotation.x = -swing;
   playerModel.position.set(player.x, 0, player.z);
-
-  // bumping into students knocks them over
-  if (sp > 0.5) {
-    for (const w of walkers) {
-      if (!w.group.visible || w.knockT > 0) continue;
-      const d = Math.hypot(w.group.position.x - player.x, w.group.position.z - player.z);
-      if (d < 1.2) { knockWalker(w, player.x, player.z, 3 + sp * 0.5); game.bonks++; game.score += 10; }
-    }
-  }
 }
 
-function driveCar(dt) {
-  const cs = carState;
-  const thr = down('KeyW', 'ArrowUp'), brk = down('KeyS', 'ArrowDown');
-  const steer = (down('KeyD', 'ArrowRight') ? 1 : 0) - (down('KeyA', 'ArrowLeft') ? 1 : 0);
-  if (thr) cs.speed += 13 * dt;
-  else if (brk) cs.speed -= (cs.speed > 0.5 ? 24 : 9) * dt;   // reverse when stopped
-  else cs.speed *= Math.exp(-0.8 * dt);
-  cs.speed = THREE.MathUtils.clamp(cs.speed, -8, 24);
-  const dir = cs.speed >= 0 ? 1 : -1;
-  cs.theta += steer * 1.8 * Math.min(1, Math.abs(cs.speed) / 6) * dir * dt;
-  cs.x += Math.cos(cs.theta) * cs.speed * dt;
-  cs.z += Math.sin(cs.theta) * cs.speed * dt;
-  if (resolve(cs, 2.0) && Math.abs(cs.speed) > 3) cs.speed *= 0.4;
-
-  // traffic cars bump you
-  for (const t of cars) {
-    const dx = cs.x - t.mesh.position.x, dz = cs.z - t.mesh.position.z;
+// students step aside when you walk close, then return to their route
+function avoidStudents(dt) {
+  for (const w of walkers) {
+    if (!w.group.visible) continue;
+    const dx = w.group.position.x - player.x, dz = w.group.position.z - player.z;
     const d = Math.hypot(dx, dz);
-    if (d < 3.4 && d > 0.01) {
-      const push = 3.4 - d;
-      cs.x += (dx / d) * push; cs.z += (dz / d) * push;
-      cs.speed *= 0.6;
+    if (d < 2.4 && d > 0.01) {
+      const push = (2.4 - d) * 2 * dt;
+      w.ox += (dx / d) * push;
+      w.oz += (dz / d) * push;
     }
   }
-  // hitting students
-  if (Math.abs(cs.speed) > 3) {
-    for (const w of walkers) {
-      if (!w.group.visible || w.knockT > 0) continue;
-      const d = Math.hypot(w.group.position.x - cs.x, w.group.position.z - cs.z);
-      if (d < 2.6) {
-        knockWalker(w, cs.x, cs.z, Math.abs(cs.speed) * 0.7);
-        game.bonks++; game.score += 25;
-        showToast('BONK! +25');
-      }
-    }
-  }
-  cs.mesh.position.set(cs.x, 0, cs.z);
-  cs.mesh.rotation.y = -cs.theta;
 }
 
-function exitCar() {
-  const s = Math.sin(carState.theta), c = Math.cos(carState.theta);
-  const o = { x: carState.x - s * 2.6, z: carState.z + c * 2.6 };   // left side of the car
-  resolve(o, 0.5);
-  player.x = o.x; player.z = o.z;
-  player.vx = 0; player.vz = 0;
-  player.inCar = false;
-  carState.speed = 0;
-}
-
-function interact() {
-  if (player.inCar) { exitCar(); playerModel.visible = true; return; }
-  if (Math.hypot(player.x - carState.x, player.z - carState.z) < 4.5 && Math.abs(carState.speed) < 2) {
-    player.inCar = true;
-    playerModel.visible = false;
-  }
-}
-
-function updateCameraPlay(dt) {
-  const p = currentPos();
-  const inCar = player.inCar;
-  // in a car, the camera swings behind the car while driving
-  if (inCar && !game.dragging && Math.abs(carState.speed) > 3) {
-    const auto = Math.atan2(-Math.cos(carState.theta), -Math.sin(carState.theta));
-    game.camYaw += wrapAngle(auto - game.camYaw) * (1 - Math.exp(-1.5 * dt));
-  }
-  const dist = inCar ? 11 : 7, h = inCar ? 4.5 : 3;
-  const des = new THREE.Vector3(p.x + Math.sin(game.camYaw) * dist, h, p.z + Math.cos(game.camYaw) * dist);
+function updateCameraWalk(dt) {
+  const des = new THREE.Vector3(
+    player.x + Math.sin(game.camYaw) * 6,
+    2.8,
+    player.z + Math.cos(game.camYaw) * 6
+  );
   camera.position.lerp(des, 1 - Math.exp(-8 * dt));
-  camera.lookAt(p.x, 1.6, p.z);
+  camera.lookAt(player.x, 1.6, player.z);
 }
 
-function spawnItems() {
-  for (const it of items) scene.remove(it.mesh);
-  items = [];
-  for (let guard = 0; items.length < TOTAL_ITEMS && guard < 5000; guard++) {
-    const x = rand(-170, 170), z = rand(-170, 140);
-    if (Math.hypot(x - GATE.x, z - GATE.z) < 20) continue;
-    if (resolve({ x, z }, 1.2)) continue;
-    const mesh = new THREE.Mesh(itemGeo, itemMat);
-    mesh.position.set(x, 1.4, z);
-    mesh.visible = game.mode === 'play';
-    scene.add(mesh);
-    items.push({ mesh, x, z, got: false });
-  }
-}
-
-function restartMission() {
-  game.stage = 0; game.collected = 0; game.score = 0; game.bonks = 0;
-  spawnItems();
-  showToast('New mission: collect the certificates!');
-}
-
-function updateGame(dt) {
-  if (player.inCar) driveCar(dt); else walkPlayer(dt);
-  const p = currentPos();
-  for (const it of items) {
-    if (it.got) continue;
-    it.mesh.rotation.y += dt * 2;
-    it.mesh.position.y = 1.4 + Math.sin(performance.now() / 300 + it.x) * 0.2;
-    if (Math.hypot(p.x - it.x, p.z - it.z) < 2.4) {
-      it.got = true;
-      scene.remove(it.mesh);
-      game.collected++; game.score += 100;
-      showToast(`Certificate ${game.collected}/${TOTAL_ITEMS}`);
-    }
-  }
-  if (game.stage === 0 && game.collected >= TOTAL_ITEMS) {
-    game.stage = 1;
-    showToast('All certificates collected! Head to the Main Gate.');
-  }
-  if (game.stage === 1 && Math.hypot(p.x - GATE.x, p.z - GATE.z) < 14) {
-    game.stage = 2; game.score += 500;
-    showToast('Mission complete! +500');
-  }
-  if (game.toastT > 0) game.toastT -= dt;
-  updateHud();
-}
-
-function updateHud() {
-  hud.mission.textContent = game.stage === 0
-    ? `Mission: collect certificates (${game.collected}/${TOTAL_ITEMS})`
-    : game.stage === 1 ? 'Mission: go to the Main Gate' : 'Mission complete! Press R to play again';
-  hud.score.textContent = `Score ${game.score}   Bonks ${game.bonks}`;
-  hud.speed.textContent = player.inCar ? `${Math.round(Math.abs(carState.speed) * 3.6)} km/h` : 'On foot';
-  const nearCar = Math.hypot(player.x - carState.x, player.z - carState.z) < 4.5 && Math.abs(carState.speed) < 2;
-  hud.prompt.textContent = player.inCar ? 'E: get out' : nearCar ? 'E: drive the car' : '';
-  hud.toast.textContent = game.toastT > 0 ? game.toast : '';
-}
-
-function setItemsVisible(v) { for (const it of items) it.mesh.visible = v && !it.got; }
-
-function setMode(m) {
-  game.mode = m;
-  const play = m === 'play';
-  controls.enabled = !play;
+function setWalking(on) {
+  game.walking = on;
+  controls.enabled = !on;
   fly = null;
-  hud.root.style.display = play ? 'block' : 'none';
-  ui.play.textContent = play ? 'Exit play (Esc)' : 'Play as a student';
-  ui.play.classList.toggle('active', play);
-  if (play) {
+  hudRoot.style.display = on ? 'block' : 'none';
+  ui.walk.textContent = on ? 'Stop walking (Esc)' : 'Walk around campus';
+  ui.walk.classList.toggle('active', on);
+  playerModel.visible = on;
+  if (on) {
     ui.info.hidden = true;
-    if (items.length === 0 || game.stage === 2) restartMission();
-    else setItemsVisible(true);
-    playerModel.visible = !player.inCar;
+    player.vx = 0; player.vz = 0;
+    playerModel.position.set(player.x, 0, player.z);
   } else {
-    if (player.inCar) exitCar();
-    playerModel.visible = false;
-    setItemsVisible(false);
     flyTo(HOME_POS, HOME_TARGET);
   }
 }
@@ -1108,9 +956,10 @@ function frame() {
     if (fly.t >= 1) fly = null;
   }
 
-  if (game.mode === 'play') {
-    updateGame(dt);
-    updateCameraPlay(dt);
+  if (game.walking) {
+    walkPlayer(dt);
+    avoidStudents(dt);
+    updateCameraWalk(dt);
   } else {
     controls.update();
   }

@@ -41,13 +41,10 @@ All layout data is in `src/buildings.js`:
 
 The positions are an approximate arrangement based on those descriptions, not a surveyed map.
 
-## Play mode (GTA-style)
+## Walk around campus
 
-Click **Play as a student** in the sidebar (or press nothing and it starts from the main gate).
+Click **Walk around campus** in the sidebar to explore as a visitor on foot.
 
-- **WASD / arrows**: walk (camera-relative). **Shift**: run.
-- **Drag**: look around. **E**: get into or out of the red car when you are next to it.
-- **In the car**: W/S accelerate and brake (S reverses), A/D steer.
-- Bump into students to knock them over (+10), or hit them with the car (+25).
-- **Mission**: collect the 12 gold certificates around campus, then drive or walk to the Main Gate.
-- **R**: restart the mission. **Esc**: back to the free camera.
+- **WASD / arrows**: walk (camera-relative). **Shift**: walk faster.
+- **Drag**: look around. **Esc**: stop walking and return to the overview.
+- Students keep going about their day and step aside as you pass. There are no missions or objectives.
