@@ -111,7 +111,7 @@ export function buildBoundaryWalls({ BUILDINGS, ROADS, scene, solids }) {
   const enclosures = [
     { poly: girlsPoly, explicit: girlsSenior ? [{ x: girlsSenior.cx, z: girlsPoly[2].z, w: DOOR_W }] : [] },
     { poly: faithPoly, explicit: [] },
-    { poly: campusPoly, explicit: gate ? [{ x: gate.cx, z: gate.cz, w: GATE_W }] : [] },
+    { poly: campusPoly, explicit: gate && !insideConvex(campusPoly, { x: gate.cx, z: gate.cz }) ? [{ x: gate.cx, z: gate.cz, w: GATE_W }] : [] },
   ];
 
   const wallParts = [];
