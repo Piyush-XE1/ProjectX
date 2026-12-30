@@ -14,7 +14,7 @@ export const LANES_Z = [-125, -75, -25, 25, 75, 125];
 //       field | parking | plaza | lawn | court | gate
 export const BUILDINGS = [
   // North row (near main gate: Administrative block is the first block inside the gate)
-  { id: 'admin', name: 'Administrative Block', kind: 'building', type: 'Administration', cx: -120, cz: -100, w: 40, d: 30, floors: 5, shape: 'U' },
+  { id: 'admin', photo: 'admin', name: 'Administrative Block', kind: 'building', type: 'Administration', cx: -120, cz: -100, w: 40, d: 30, floors: 5, shape: 'U' },
   { id: 'me', name: 'Mechanical Block', kind: 'building', type: 'Academic', cx: -60, cz: -100, w: 40, d: 30, floors: 4, shape: 'L' },
   { id: 'parking-n', name: 'Parking', kind: 'parking', type: 'Parking', cx: 0, cz: -100, w: 44, d: 34 },
   { id: 'amphi', name: 'Amphitheatre (500+)', kind: 'amphi', type: 'Event', cx: 60, cz: -100, w: 36, d: 30 },
@@ -23,14 +23,14 @@ export const BUILDINGS = [
   // Second row. BB block sits behind Admin, linked by a gallery.
   { id: 'bb', name: 'BB Block (Electronics & Electrical labs)', kind: 'building', type: 'Academic', cx: -120, cz: -50, w: 40, d: 30, floors: 4 },
   { id: 'canteen', name: 'Canteen', kind: 'building', type: 'Food', cx: -60, cz: -50, w: 30, d: 20, floors: 1 },
-  { id: 'lt', name: 'Lecture Theatre Complex', kind: 'arc', type: 'Academic', cx: 0, cz: -50, w: 36, d: 28, floors: 2 },
+  { id: 'lt', photo: 'lt', name: 'Lecture Theatre Complex', kind: 'arc', type: 'Academic', cx: 0, cz: -50, w: 36, d: 28, floors: 2 },
   { id: 'seminar', name: 'Seminar Halls', kind: 'building', type: 'Academic', cx: 60, cz: -50, w: 40, d: 30, floors: 3 },
-  { id: 'girls-hostel', name: "Girls' Hostel Complex", kind: 'building', type: 'Hostel', cx: 120, cz: -50, w: 36, d: 32, floors: 6, shape: 'L' },
+  { id: 'girls-hostel', photo: 'hostel', name: "Girls' Hostel Complex", kind: 'building', type: 'Hostel', cx: 120, cz: -50, w: 36, d: 32, floors: 6, shape: 'L' },
 
   // Centre row. CS/IT block is the tallest (7 storeys), behind the lecture theatres.
   { id: 'boys-senior', name: "Senior Boys' Hostel", kind: 'building', type: 'Hostel', cx: -120, cz: 0, w: 40, d: 32, floors: 6, shape: 'U' },
   { id: 'computer', name: 'Computer Center', kind: 'building', type: 'Academic', cx: -60, cz: 0, w: 40, d: 30, floors: 3 },
-  { id: 'cs', facade: 'concrete', name: 'CS / IT Block', kind: 'building', type: 'Academic', cx: 0, cz: 0, w: 36, d: 28, floors: 7, color: '#e4e0d6' },
+  { id: 'cs', photo: 'cs', facade: 'concrete', name: 'CS / IT Block', kind: 'building', type: 'Academic', cx: 0, cz: 0, w: 36, d: 28, floors: 7, color: '#e4e0d6' },
   { id: 'plaza', name: 'Central Plaza', kind: 'plaza', type: 'Plaza', cx: 60, cz: 0, w: 44, d: 40 },
   { id: 'sdc', facade: 'concrete', name: 'Software Development Centre', kind: 'building', type: 'Facility', cx: 120, cz: 0, w: 40, d: 30, floors: 3, color: '#cfcac0' },
 
