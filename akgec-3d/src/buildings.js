@@ -26,6 +26,13 @@ const rectOf = ([minLat, minLon, maxLat, maxLon]) => {
   return { cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, w: Math.max(6, Math.abs(x1 - x0)), d: Math.max(6, Math.abs(z1 - z0)) };
 };
 
+// The gate sits across the AKGEC Road: 'across' runs perpendicular to the road at the gate.
+const gatePts = RAW_ROADS.find((r) => r.id === 1161583851).pts.map(([la, lo]) => ({ x: toX(lo), z: toZ(la) }));
+const gateEndPt = gatePts[gatePts.length - 1], gateNearPt = gatePts[gatePts.length - 2];
+const gateLen = Math.hypot(gateNearPt.x - gateEndPt.x, gateNearPt.z - gateEndPt.z);
+const GATE_AX = -(gateNearPt.z - gateEndPt.z) / gateLen;
+const GATE_AZ = (gateNearPt.x - gateEndPt.x) / gateLen;
+
 // Kinds: building | arc (curved lecture theatre) | amphi | field | lawn | court | gate
 export const BUILDINGS = [
   ...BLOCKS.map((blk) => {
@@ -48,7 +55,7 @@ export const BUILDINGS = [
   // main gate at the north-western end of the AKGEC Road
   {
     id: 'gate', name: 'Main Gate', kind: 'gate', type: 'Entrance',
-    cx: toX(GATE_LATLON[1]), cz: toZ(GATE_LATLON[0]), w: 30, d: 8, h: 8,
+    cx: toX(GATE_LATLON[1]), cz: toZ(GATE_LATLON[0]), w: 40, d: 20, h: 8, ax: GATE_AX, az: GATE_AZ,
   },
 ];
 

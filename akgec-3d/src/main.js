@@ -473,15 +473,38 @@ function addZone(b) {
     addBench(cx, cz + 12, 0);
     hedgeRect(cx, cz, w, d);
   } else if (b.kind === 'gate') {
-    for (const sx of [-1, 1]) {
-      const pillar = box(2.2, 7, 2.2, 0xd8c7a6);
-      pillar.position.set(cx + sx * 13, 3.5, cz);
-      scene.add(pillar);
+    // Main gate, modelled on the entrance: brick piers and low walls, a flat steel canopy on
+    // brick columns, flagpoles and a guard hut. Built across the road (b.ax, b.az).
+    const ax = b.ax, az = b.az;
+    const ux = az, uz = -ax;                 // along the road, into the campus
+    const ang = Math.atan2(-az, ax);         // rotation that lines a box's x-axis up with 'across'
+    const place = (across, along, y, wAcross, h, wAlong, color, rotX = 0) => {
+      const m = box(wAcross, h, wAlong, color);
+      m.position.set(cx + ax * across + ux * along, y, cz + az * across + uz * along);
+      m.rotation.set(rotX, ang, 0);
+      scene.add(m);
+      return m;
+    };
+    const BRICK_GATE = 0xb5583f, CREAM_GATE = 0xe6dccb, STEEL_GATE = 0xc3cad0;
+    for (const s of [-1, 1]) {
+      place(s * 16.5, 0, 3.5, 2.6, 7, 2.6, BRICK_GATE);            // gate pier
+      place(s * 16.5, 0, 7.1, 3.0, 0.4, 3.0, CREAM_GATE);          // pier cap
+      place(s * 26, 0, 0.9, 16, 1.8, 0.5, BRICK_GATE);             // low boundary wall
+      for (const a of [18, 26, 34]) place(s * a, 0, 1.9, 0.8, 0.3, 0.8, CREAM_GATE); // wall posts
     }
-    const arch = box(30, 1.4, 1.6, 0x8a5a2b);
-    arch.position.set(cx, 7.6, cz);
-    scene.add(arch);
-    mesh = box(30, 0.1, 8, 0x000000, { transparent: true, opacity: 0 });
+    place(0, 0, 8.4, 38, 0.4, 9, STEEL_GATE);                       // flat canopy
+    for (const a of [-15, -9, -3, 3, 9, 15]) for (const l of [-3.5, 3.5])
+      place(a, l, 4.0, 0.8, 8.0, 0.8, BRICK_GATE);                  // canopy columns
+    place(-24, 7, 1.4, 3.2, 2.8, 2.8, BRICK_GATE);                  // guard hut
+    place(-24, 7, 2.95, 3.6, 0.3, 3.4, CREAM_GATE);                 // hut roof
+    for (const a of [-22, 22]) {                                    // flagpoles
+      place(a, -6, 7, 0.25, 14, 0.25, 0xdddddd);
+      place(a, -6 + 1.6, 13.2, 2.4, 0.5, 0.06, 0xff9933);
+      place(a, -6 + 1.6, 12.7, 2.4, 0.5, 0.06, 0xffffff);
+      place(a, -6 + 1.6, 12.2, 2.4, 0.5, 0.06, 0x138808);
+    }
+    mesh = box(38, 0.1, 9, 0x000000, { transparent: true, opacity: 0 });
+    mesh.rotation.y = ang;
     mesh.position.set(cx, 0.05, cz);
   }
   if (mesh) {
