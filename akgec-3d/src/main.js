@@ -229,6 +229,23 @@ function asphaltTexture() {
       g.fillStyle = choose(['#3b3f45', '#5a5f66', '#44484f']);
       g.fillRect(Math.random() * 256, Math.random() * 256, 1 + Math.random() * 2, 1 + Math.random() * 2);
     }
+    // imperfections: oily stains and patched spots (drawn wrapped, so the tile still repeats seamlessly)
+    for (let i = 0; i < 40; i++) {
+      const x = Math.random() * 256, y = Math.random() * 256;
+      const rx = 3 + Math.random() * 10, ry = 2 + Math.random() * 6, rot = Math.random() * 3;
+      g.fillStyle = Math.random() < 0.5 ? 'rgba(20,22,26,0.12)' : 'rgba(110,104,96,0.10)';
+      for (const dx of [-256, 0, 256]) for (const dy of [-256, 0, 256]) {
+        g.beginPath(); g.ellipse(x + dx, y + dy, rx, ry, rot, 0, Math.PI * 2); g.fill();
+      }
+    }
+    // hairline cracks
+    g.strokeStyle = 'rgba(18,18,20,0.35)'; g.lineWidth = 1;
+    for (let i = 0; i < 10; i++) {
+      let x = 20 + Math.random() * 216, y = 20 + Math.random() * 216;
+      g.beginPath(); g.moveTo(x, y);
+      for (let k = 0; k < 8; k++) { x += (Math.random() - 0.5) * 10; y += Math.random() * 4; g.lineTo(x, y); }
+      g.stroke();
+    }
   }, { amount: 0.18, period: 8, octaves: 5, seed: 23 });
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
@@ -1010,6 +1027,34 @@ const OSM_TREE_ROWS = [
     canopyInst[t.v].setMatrixAt(k, m4.compose(pos.set(t.x, 5.2 * t.s, t.z), q.setFromAxisAngle(up, t.ry), sc.setScalar(t.s)));
   });
   scene.add(trunkInst, ...canopyInst);
+}
+
+// instanced foliage: low shrubs over open ground, one draw call (same rules as the tree scatter)
+{
+  const shrubs = [];
+  const inZone = (x, z, pad) => BUILDINGS.some((b) => {
+    const hw = b.w / 2 + pad, hd = b.d / 2 + pad;
+    return Math.abs(x - b.cx) < hw && Math.abs(z - b.cz) < hd;
+  });
+  for (let i = 0; i < 12000 && shrubs.length < 1200; i++) {
+    const x = rand(-370, 350), z = rand(-320, 280);
+    if (nearRoad(x, z, 3) || inZone(x, z, 3)) continue;
+    shrubs.push({ x, z, s: rand(0.6, 1.3), c: new THREE.Color().setHSL(rand(0.22, 0.3), rand(0.45, 0.6), rand(0.2, 0.36)) });
+  }
+  const geo = new THREE.IcosahedronGeometry(0.9, 0);
+  const mat = withSSS(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, flatShading: true }), { color: '#8fd06a', strength: 0.4 });
+  const inst = new THREE.InstancedMesh(geo, mat, shrubs.length);
+  inst.castShadow = inst.receiveShadow = true;
+  inst.frustumCulled = false;
+  const m4 = new THREE.Matrix4(), pos = new THREE.Vector3(), sc = new THREE.Vector3(), q = new THREE.Quaternion();
+  shrubs.forEach((b, i) => {
+    pos.set(b.x, 0.5 * b.s, b.z);
+    sc.set(b.s, b.s * 0.7, b.s);
+    inst.setMatrixAt(i, m4.compose(pos, q, sc));
+    inst.setColorAt(i, b.c);
+  });
+  inst.instanceColor.needsUpdate = true;
+  scene.add(inst);
 }
 
 // ---------------------------------------------------------------- street lamps
@@ -2030,16 +2075,22 @@ const RIM = {
   uRimColor: { value: new THREE.Color('#cfe6ff') },
   uRimStrength: { value: 0.22 },
   uRimPower: { value: 3.0 },
+  uAerialStrength: { value: 0.35 },   // how much distance desaturates and blue-shifts (aerial perspective)
 };
 const RIM_UNIFORMS = `
 uniform vec3 uRimColor;
 uniform float uRimStrength;
 uniform float uRimPower;
+uniform float uAerialStrength;
 `;
 const RIM_BODY = `
 {
   float rimF = 1.0 - saturate( dot( normalize( normal ), normalize( vViewPosition ) ) );
   outgoingLight += uRimColor * pow( rimF, uRimPower ) * uRimStrength;
+  float aerialD = length( vViewPosition );
+  float af = ( 1.0 - exp( -aerialD * 0.004 ) ) * uAerialStrength;
+  float lum = dot( outgoingLight, vec3( 0.2126, 0.7152, 0.0722 ) );
+  outgoingLight = mix( outgoingLight, vec3( lum * 0.85, lum * 0.95, lum * 1.1 ), af );
 }
 `;
 scene.traverse((o) => {
