@@ -89,7 +89,7 @@ function distToSeg(x, z, a, b) {
   return Math.hypot(a.x + dx * t - x, a.z + dz * t - z);
 }
 
-export function buildBoundaryWalls({ BUILDINGS, ROADS, scene, solids }) {
+export function buildBoundaryWalls({ BUILDINGS, ROADS, scene, solids, materials = [] }) {
   const girls = BUILDINGS.filter((b) => b.name && b.name.startsWith('Girls Hostel'));
   const faith = BUILDINGS.filter((b) => b.name === 'Faith Centre');
   const gate = BUILDINGS.find((b) => b.kind === 'gate');
@@ -114,9 +114,10 @@ export function buildBoundaryWalls({ BUILDINGS, ROADS, scene, solids }) {
     { poly: campusPoly, explicit: gate && !insideConvex(campusPoly, { x: gate.cx, z: gate.cz }) ? [{ x: gate.cx, z: gate.cz, w: GATE_W }] : [] },
   ];
 
-  const wallParts = [];
+  const partsByEnc = enclosures.map(() => []);
   let roadOpenings = 0;
-  for (const { poly, explicit } of enclosures) {
+  for (const [ei, { poly, explicit }] of enclosures.entries()) {
+  const wallParts = partsByEnc[ei];
     // openings on each edge, as intervals along the edge (metres)
     const openings = poly.map(() => []);
     for (const o of explicit) {
@@ -207,10 +208,12 @@ export function buildBoundaryWalls({ BUILDINGS, ROADS, scene, solids }) {
     }
   }
 
-  const wallMesh = new THREE.Mesh(
-    mergeGeometries(wallParts),
-    new THREE.MeshStandardMaterial({ color: '#cfc5b2', roughness: 0.9 }));
-  wallMesh.castShadow = wallMesh.receiveShadow = true;
-  scene.add(wallMesh);
+  partsByEnc.forEach((parts, i) => {
+    if (!parts.length) return;
+    const mat = materials[i] ?? new THREE.MeshStandardMaterial({ color: '#cfc5b2', roughness: 0.9 });
+    const wallMesh = new THREE.Mesh(mergeGeometries(parts), mat);
+    wallMesh.castShadow = wallMesh.receiveShadow = true;
+    scene.add(wallMesh);
+  });
   return { polygons: enclosures.map((e) => e.poly), roadOpenings };
 }

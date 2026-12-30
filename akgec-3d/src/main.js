@@ -1613,7 +1613,15 @@ const fogSlider = document.getElementById('fog-density');
 fogSlider.oninput = () => { fogPass.uniforms.density.value = Number(fogSlider.value); };
 
 // boundary walls: girls' hostels, Faith Centre, and the whole campus, with openings
-buildBoundaryWalls({ BUILDINGS, ROADS, scene, solids });
+buildBoundaryWalls({
+  BUILDINGS, ROADS, scene, solids,
+  // Faith Centre walls use the stone-and-brick photo; the campus and girls' hostel walls use the brick photo
+  materials: [
+    new THREE.MeshStandardMaterial({ map: loadPhoto('bwall_main', '#9a6a55'), roughness: 0.9 }),
+    new THREE.MeshStandardMaterial({ map: loadPhoto('bwall_faith', '#8f8a80'), roughness: 0.9 }),
+    new THREE.MeshStandardMaterial({ map: loadPhoto('bwall_main', '#9a6a55'), roughness: 0.9 }),
+  ],
+});
 
 // sidebar list
 const TYPE_ORDER = ['Academic', 'Administration', 'Hostel', 'Food', 'Event', 'Facility', 'Staff', 'Sports', 'Plaza', 'Green space', 'Parking', 'Entrance'];
