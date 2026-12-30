@@ -970,8 +970,75 @@ const RUN_SPEED = 5;      // m/s, brisk walk
 const hudRoot = document.getElementById('hud');
 
 // you (a visitor in blue)
-const playerModel = makeStudent();
-playerModel.children[0].material.color.set('#2d6cdf');
+// the player: a proportioned adult figure (~1.8 units tall) with jointed limbs
+function makeHuman() {
+  const g = new THREE.Group();
+  const skin = new THREE.MeshStandardMaterial({ color: '#c68a5e', roughness: 0.6 });
+  const shirt = new THREE.MeshStandardMaterial({ color: '#2d6cdf', roughness: 0.8 });
+  const trousers = new THREE.MeshStandardMaterial({ color: '#2b3442', roughness: 0.9 });
+  const shoe = new THREE.MeshStandardMaterial({ color: '#1d1d1f', roughness: 0.5 });
+  const hair = new THREE.MeshStandardMaterial({ color: '#1e1410', roughness: 0.9 });
+  const dark = new THREE.MeshStandardMaterial({ color: '#15100d', roughness: 0.6 });
+  const m = (geo, mat, x = 0, y = 0, z = 0) => {
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = true;
+    return mesh;
+  };
+  const pivot = (x, y, z) => { const p = new THREE.Group(); p.position.set(x, y, z); return p; };
+
+  // legs: hip pivot -> thigh + shin + shoe
+  const makeLeg = (x) => {
+    const hip = pivot(x, 0.92, 0);
+    hip.add(m(new THREE.CapsuleGeometry(0.075, 0.5, 4, 10), trousers, 0, -0.36, 0));
+    const knee = pivot(0, -0.72, 0);
+    knee.add(m(new THREE.CapsuleGeometry(0.065, 0.46, 4, 10), trousers, 0, -0.3, 0));
+    knee.add(m(new THREE.BoxGeometry(0.13, 0.08, 0.26), shoe, 0, -0.6, 0.05));
+    hip.add(knee);
+    return hip;
+  };
+  // arms: shoulder pivot -> upper arm + forearm + hand
+  const makeArm = (x) => {
+    const sh = pivot(x, 1.42, 0);
+    sh.add(m(new THREE.CapsuleGeometry(0.055, 0.22, 4, 8), shirt, 0, -0.16, 0));
+    const el = pivot(0, -0.33, 0);
+    el.add(m(new THREE.CapsuleGeometry(0.045, 0.2, 4, 8), skin, 0, -0.14, 0));
+    el.add(m(new THREE.SphereGeometry(0.052, 10, 8), skin, 0, -0.3, 0));
+    sh.add(el);
+    return sh;
+  };
+
+  const legL = makeLeg(-0.11), legR = makeLeg(0.11);
+  const armL = makeArm(-0.27), armR = makeArm(0.27);
+
+  // torso: pelvis + chest, shirt tucked into trousers
+  const pelvis = m(new THREE.BoxGeometry(0.36, 0.14, 0.22), trousers, 0, 1.0, 0);
+  const torso = m(new THREE.CapsuleGeometry(0.17, 0.42, 6, 14), shirt, 0, 1.34, 0);
+  torso.scale.set(1.25, 1, 0.8);
+  const neck = m(new THREE.CylinderGeometry(0.06, 0.065, 0.12, 10), skin, 0, 1.6, 0);
+
+  // head with face and hair
+  const head = new THREE.Group();
+  head.position.set(0, 1.76, 0);
+  const skull = m(new THREE.SphereGeometry(0.115, 18, 14), skin, 0, 0.02, 0);
+  skull.scale.set(0.92, 1.12, 1.0);
+  head.add(skull);
+  head.add(m(new THREE.SphereGeometry(0.13, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), hair, 0, 0.03, -0.005));
+  head.add(m(new THREE.BoxGeometry(0.22, 0.12, 0.1), hair, 0, 0.08, -0.06));
+  for (const sx of [-1, 1]) {
+    head.add(m(new THREE.SphereGeometry(0.025, 8, 6), skin, sx * 0.115, 0.0, 0.0));
+    head.add(m(new THREE.SphereGeometry(0.018, 8, 6), dark, sx * 0.04, 0.03, 0.1));
+    head.add(m(new THREE.BoxGeometry(0.045, 0.012, 0.012), hair, sx * 0.04, 0.065, 0.1));
+  }
+  head.add(m(new THREE.BoxGeometry(0.03, 0.06, 0.03), skin, 0, -0.01, 0.12));
+  head.add(m(new THREE.BoxGeometry(0.05, 0.11, 0.1), skin, 0, -0.03, 0.09).translateZ(0));
+  head.add(m(new THREE.BoxGeometry(0.06, 0.012, 0.01), dark, 0, -0.07, 0.115));
+
+  g.add(legL, legR, pelvis, torso, neck, head, armL, armR);
+  g.userData = { legL, legR, armL, armR, head, torso };
+  return g;
+}
+const playerModel = makeHuman();
 playerModel.visible = false;
 const player = { x: 60, z: -14, vx: 0, vz: 0, legPhase: 0 };
 
@@ -1054,9 +1121,18 @@ function walkPlayer(dt) {
   const sp = Math.hypot(player.vx, player.vz);
   if (sp > 0.1) playerModel.rotation.y = Math.atan2(player.vx, player.vz);
   player.legPhase += dt * sp * 2.2;
-  const legs = playerModel.children;
-  const swing = sp > 0.1 ? Math.sin(player.legPhase) * 0.5 : 0;
-  legs[2].rotation.x = swing; legs[3].rotation.x = -swing;
+  const { legL, legR, armL, armR } = playerModel.userData;
+  const moving = sp > 0.1 ? 1 : 0;
+  const swing = Math.sin(player.legPhase) * 0.55 * moving;
+  legL.rotation.x = swing;
+  legR.rotation.x = -swing;
+  armL.rotation.x = -swing * 0.7;
+  armR.rotation.x = swing * 0.7;
+  // small body bob and breathing so the figure never looks frozen
+  const bob = moving ? Math.abs(Math.sin(player.legPhase)) * 0.03 : 0;
+  playerModel.userData.torso.position.y = 1.34 + bob;
+  playerModel.userData.head.position.y = 1.76 + bob;
+  playerModel.userData.head.rotation.y = Math.sin(performance.now() * 0.0007) * 0.05;
   playerModel.position.set(player.x, 0, player.z);
 }
 
