@@ -1177,22 +1177,51 @@ const segLen = (i, j) => Math.hypot(NODES[j].x - NODES[i].x, NODES[j].z - NODES[
 // ---------------------------------------------------------------- students
 const skinTones = ['#f1c9a5', '#d9a77c', '#b07a52', '#8d5a3b', '#e8b890'];
 const shirtColors = ['#2d6cdf', '#e4572e', '#17a589', '#f5b041', '#8e44ad', '#ffffff', '#222831', '#c0392b', '#1abc9c'];
-const bodyGeo = new THREE.CylinderGeometry(0.42, 0.5, 1.4, 8);
-const headGeo = new THREE.SphereGeometry(0.3, 10, 8);
-const legGeo = new THREE.BoxGeometry(0.28, 0.9, 0.28);
-const pantsMat = new THREE.MeshStandardMaterial({ color: '#2b3442', roughness: 0.9 });
-const headMats = skinTones.map((c) => withSSS(new THREE.MeshStandardMaterial({ color: c, roughness: 0.7 }), { color: '#ff7a4d', strength: 0.3 }));
+// Each student is built from separate parts (trousers, shoes, shirt, arms, hands, neck, head,
+// hair), coloured per part with vertex colours and merged into one mesh.
+const hairColors = ['#1e1410', '#2b1d12', '#4a3322', '#0f0c0a', '#6b4a2b'];
+const pantsColours = ['#2b3442', '#3d3a36', '#1f2a3a', '#4a4f5a', '#2a2a2e'];
+const studentMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
+function colourGeo(geo, hex) {
+  const g = geo.toNonIndexed();
+  const c = new THREE.Color(hex);
+  const n = g.attributes.position.count;
+  const col = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b], i * 3);
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return g;
+}
+function studentGeometry(shirt, skin, hair, pants) {
+  const parts = [
+    colourGeo(new THREE.CylinderGeometry(0.14, 0.13, 0.95, 8).translate(-0.2, 0.47, 0), pants),
+    colourGeo(new THREE.CylinderGeometry(0.14, 0.13, 0.95, 8).translate(0.2, 0.47, 0), pants),
+    colourGeo(new THREE.BoxGeometry(0.2, 0.12, 0.36).translate(-0.2, 0.06, 0.04), '#1d1d1f'),
+    colourGeo(new THREE.BoxGeometry(0.2, 0.12, 0.36).translate(0.2, 0.06, 0.04), '#1d1d1f'),
+    colourGeo(new THREE.CylinderGeometry(0.4, 0.42, 0.42, 10).translate(0, 1.02, 0), pants),   // hips
+    colourGeo(new THREE.CylinderGeometry(0.36, 0.42, 1.0, 10).translate(0, 1.6, 0), shirt),     // torso
+    colourGeo(new THREE.CylinderGeometry(0.1, 0.09, 0.9, 8).rotateZ(0.06).translate(-0.46, 1.4, 0), shirt),
+    colourGeo(new THREE.CylinderGeometry(0.1, 0.09, 0.9, 8).rotateZ(-0.06).translate(0.46, 1.4, 0), shirt),
+    colourGeo(new THREE.SphereGeometry(0.09, 8, 6).translate(-0.5, 0.92, 0), skin),              // hands
+    colourGeo(new THREE.SphereGeometry(0.09, 8, 6).translate(0.5, 0.92, 0), skin),
+    colourGeo(new THREE.CylinderGeometry(0.12, 0.13, 0.22, 8).translate(0, 2.2, 0), skin),       // neck
+    colourGeo(new THREE.SphereGeometry(0.27, 12, 9).scale(1, 1.12, 0.95).translate(0, 2.5, 0), skin),
+    colourGeo(new THREE.SphereGeometry(0.29, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55).translate(0, 2.55, -0.02), hair),
+  ];
+  return mergeGeometries(parts);
+}
 
 const walkers = [];
 const STUDENTS = 90;
 function makeStudent() {
   const g = new THREE.Group();
-  const shirt = new THREE.MeshStandardMaterial({ color: shirtColors[randInt(shirtColors.length)], roughness: 0.8 });
-  const body = new THREE.Mesh(bodyGeo, shirt); body.position.y = 1.6; body.castShadow = true;
-  const head = new THREE.Mesh(headGeo, headMats[randInt(headMats.length)]); head.position.y = 2.6; head.castShadow = true;
-  const l1 = new THREE.Mesh(legGeo, pantsMat); l1.position.set(-0.2, 0.45, 0);
-  const l2 = new THREE.Mesh(legGeo, pantsMat); l2.position.set(0.2, 0.45, 0);
-  g.add(body, head, l1, l2);
+  const geo = studentGeometry(
+    shirtColors[randInt(shirtColors.length)],
+    skinTones[randInt(skinTones.length)],
+    hairColors[randInt(hairColors.length)],
+    pantsColours[randInt(pantsColours.length)]);
+  const mesh = new THREE.Mesh(geo, studentMat);
+  mesh.castShadow = true;
+  g.add(mesh);
   g.scale.setScalar(0.62);   // ~1.8 m tall: the student model was built about twice person size
   g.rotation.order = 'YXZ';
   scene.add(g);
