@@ -1003,6 +1003,42 @@ function addAmphi(b) {
   const stage = box(10, 0.4, 5, '#9e9383');
   stage.position.set(0, AMPHI_FLOOR + 0.2, 0);
   group.add(stage);
+  // steel truss roof over the stage, as in the photo: arched ribs across the stage, joined by
+  // longitudinal purlins, on steel columns at the base of each rib
+  const steel = new THREE.MeshStandardMaterial({ color: '#4a5058', metalness: 0.6, roughness: 0.45 });
+  const RIB_R = 12.5, RIB_HALF = 11, RIB_TOP = 6.6;          // arch: 22 m span, about 6.6 m high
+  const alpha = Math.asin(RIB_HALF / RIB_R), yc = -(RIB_R - RIB_TOP);
+  const ribZ = [-7.5, -5, -2.5, 0, 2.5, 5, 7.5];
+  const ribPts = (t0, t1) => {
+    const pts = [];
+    for (let i = 0; i <= 28; i++) {
+      const t = t0 + ((t1 - t0) * i) / 28;
+      pts.push(new THREE.Vector3(RIB_R * Math.sin(t), yc + RIB_R * Math.cos(t), 0));
+    }
+    return pts;
+  };
+  const base = AMPHI_FLOOR + 0.6;                           // rib feet stand 0.6 m above the arena floor
+  for (const z of ribZ) {
+    const rib = new THREE.Mesh(
+      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ribPts(-alpha, alpha)), 40, 0.13, 6, false), steel);
+    rib.position.set(0, base, z);
+    rib.castShadow = true;
+    group.add(rib);
+    for (const sx of [-1, 1]) {
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.6, 8), steel);
+      col.position.set(sx * RIB_HALF, AMPHI_FLOOR + 0.3, z);
+      col.castShadow = true;
+      group.add(col);
+    }
+  }
+  // purlins: lines along the stage between the ribs, at the rib height for each x
+  for (const x of [-8, -4, 0, 4, 8]) {
+    const y = base + yc + Math.sqrt(RIB_R * RIB_R - x * x);
+    const purlin = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 16), steel);
+    purlin.position.set(x, y, 0);
+    purlin.castShadow = true;
+    group.add(purlin);
+  }
   group.position.set(b.cx, 0, b.cz);
   group.traverse((o) => { if (o.isMesh) { o.userData.building = b; pick.push(o); } });
   scene.add(group);
