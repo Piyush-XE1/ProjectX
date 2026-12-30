@@ -525,9 +525,49 @@ function addZone(b) {
   }
 }
 
+
+// ---- roof details (Level 3): solar panels (college booklet: on academic complexes and hostels),
+// and the water tank on the Water Tank block (OSM: storage_tank).
+const solarMat = new THREE.MeshStandardMaterial({ color: '#23406e', roughness: 0.35, metalness: 0.45 });
+const tankMat = new THREE.MeshStandardMaterial({ color: '#c9ced6', roughness: 0.6, metalness: 0.2 });
+const SOLAR_TYPES = new Set(['Academic', 'Hostel']);
+function addRoofDetails(b, top) {
+  if (b.kind !== 'building') return;
+  if (b.id === 'water-tank') {
+    const tank = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 3.2, 20), tankMat);
+    tank.position.set(b.cx, top + 1.6, b.cz);   // base on the roof
+    tank.castShadow = true;
+    scene.add(tank);
+    return;
+  }
+  if (!SOLAR_TYPES.has(b.type)) return;
+  // panel grid over the real footprint, keeping 2.5 m from the edge
+  const rects = footprintRects(b);
+  const inside = (x, z) => rects.some((r) => x > r.minX + 2.5 && x < r.maxX - 2.5 && z > r.minZ + 2.5 && z < r.maxZ - 2.5);
+  const spots = [];
+  const x0 = Math.min(...rects.map((r) => r.minX)), x1 = Math.max(...rects.map((r) => r.maxX));
+  const z0 = Math.min(...rects.map((r) => r.minZ)), z1 = Math.max(...rects.map((r) => r.maxZ));
+  for (let x = x0 + 2.5; x < x1 - 2.5; x += 2.4) {
+    for (let z = z0 + 2.5; z < z1 - 2.5; z += 2.0) {
+      if (inside(x, z)) spots.push([x, z]);
+    }
+  }
+  if (!spots.length) return;
+  const geo = new THREE.BoxGeometry(1.8, 0.08, 1.0);
+  const inst = new THREE.InstancedMesh(geo, solarMat, spots.length);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.28, 0, 0));
+  spots.forEach(([x, z], i) => {
+    m.compose(new THREE.Vector3(x, top + 0.7, z), q, new THREE.Vector3(1, 1, 1));
+    inst.setMatrixAt(i, m);
+  });
+  inst.castShadow = true;
+  scene.add(inst);
+}
+
 function addBuilding(b) {
   const floors = b.floors ?? Math.max(1, Math.round((b.h ?? 10) / 3.6));
   const h = b.h ?? floors * 3.6;
+  addRoofDetails(b, h);
   const color = b.color ?? TYPE_COLORS[b.type] ?? '#e0ddd5';
   const tex = facadeTextures(color, b.facade);
   if (b.shape || b.poly) {
