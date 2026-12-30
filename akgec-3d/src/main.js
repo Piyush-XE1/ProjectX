@@ -67,6 +67,7 @@ const sky = new THREE.Mesh(
 sky.renderOrder = -1;
 scene.add(sky);
 const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.5, 2000);
+
 const HOME_POS = new THREE.Vector3(-330, 280, 360);
 const HOME_TARGET = new THREE.Vector3(0, 0, -20);
 camera.position.copy(HOME_POS);
@@ -872,6 +873,22 @@ function addBuilding(b) {
     if (!b.photo) for (const t of [wallM.map, wallM.emissiveMap]) t.repeat.set(1 / 4, floors / h);
     const outline = new THREE.Shape(footprintPolygon(b).map(([x, z]) => new THREE.Vector2(x, -z)));
     const geo = new THREE.ExtrudeGeometry(outline, { depth: h, bevelEnabled: false }).rotateX(-Math.PI / 2);
+    if (b.photo) {
+      // photo walls: one photo spans the whole facade (u across the footprint, v up the height),
+      // instead of the default world-unit UVs that repeat the photo every metre
+      const P = geo.attributes.position, U = geo.attributes.uv;
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (let i = 0; i < P.count; i++) {
+        x0 = Math.min(x0, P.getX(i)); x1 = Math.max(x1, P.getX(i));
+        z0 = Math.min(z0, P.getZ(i)); z1 = Math.max(z1, P.getZ(i));
+        y0 = Math.min(y0, P.getY(i)); y1 = Math.max(y1, P.getY(i));
+      }
+      const sx = (x1 - x0) + (z1 - z0) || 1, sy = (y1 - y0) || 1;
+      for (let i = 0; i < P.count; i++) {
+        U.setXY(i, ((P.getX(i) - x0) + (P.getZ(i) - z0)) / sx, (P.getY(i) - y0) / sy);
+      }
+      U.needsUpdate = true;
+    }
     const mesh = new THREE.Mesh(geo, [roofM, wallM]);   // groups: 0 = roof, 1 = walls
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.userData.building = b;
@@ -1049,18 +1066,32 @@ function addAmphi(b) {
 // and a glass lantern at the top. Sits on the walls at height h.
 function addFaithRoof(b, h) {
   const g = new THREE.Group();
-  const grey = new THREE.MeshStandardMaterial({ color: '#8d9194', roughness: 0.9 });
+  const grey = new THREE.MeshStandardMaterial({ color: '#8d9194', roughness: 0.85, side: THREE.DoubleSide });
   const white = new THREE.MeshStandardMaterial({ color: '#eef1f2', roughness: 0.6 });
   const glass = new THREE.MeshStandardMaterial({ color: '#7fb7d9', roughness: 0.2, metalness: 0.3 });
-  const cone = new THREE.Mesh(new THREE.ConeGeometry(14.5, 7, 8, 1), grey);
-  cone.position.y = h + 3.5;
-  cone.rotation.y = Math.PI / 8;
-  const eave = new THREE.Mesh(new THREE.CylinderGeometry(16.5, 16.5, 0.5, 8), white);
-  eave.position.y = h + 0.25;
+  const steel = new THREE.MeshStandardMaterial({ color: '#50565c', roughness: 0.5, metalness: 0.5 });
+  // grey roof: a surface of revolution, wide at the eave and rising to the lantern, as in the photo
+  const prof = [];
+  for (let i = 0; i <= 12; i++) {
+    const t = i / 12;
+    prof.push(new THREE.Vector2(2.6 + 14.4 * Math.pow(1 - t, 1.25), h + 7 * t));
+  }
+  const roof = new THREE.Mesh(new THREE.LatheGeometry(prof, 8), grey);
+  roof.rotation.y = Math.PI / 8;
+  // white flat canopy ring under the eave, as in the photo
+  const eave = new THREE.Mesh(new THREE.CylinderGeometry(17.5, 17.5, 0.45, 8), white);
+  eave.position.y = h + 0.22;
   eave.rotation.y = Math.PI / 8;
-  const lantern = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 3.2, 2, 8), glass);
+  // lantern: glass drum with a steel cap and a steel ring at its base
+  const lantern = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3.0, 2.2, 8), glass);
   lantern.position.y = h + 7.6;
-  g.add(cone, eave, lantern);
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(3.4, 1.4, 8), steel);
+  cap.position.y = h + 9.3;
+  cap.rotation.y = Math.PI / 8;
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(2.8, 0.14, 6, 16), steel);
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = h + 6.5;
+  g.add(roof, eave, lantern, cap, ring);
   g.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
   g.position.set(b.cx, 0, b.cz);
   scene.add(g);
