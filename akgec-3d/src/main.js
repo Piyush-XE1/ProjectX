@@ -2128,9 +2128,12 @@ scene.traverse((o) => {
     m.onBeforeCompile = (shader, renderer) => {
       prevBefore?.(shader, renderer);
       Object.assign(shader.uniforms, RIM);
-      shader.fragmentShader = shader.fragmentShader
-        .replace('void main() {', RIM_UNIFORMS + 'void main() {')
-        .replace('#include <opaque_fragment>', RIM_BODY + '#include <opaque_fragment>');
+      // inject once per shader: a second patch would redeclare the uniforms and fail to compile
+      if (!shader.fragmentShader.includes('uniform float uAerialStrength;')) {
+        shader.fragmentShader = shader.fragmentShader
+          .replace('void main() {', RIM_UNIFORMS + 'void main() {')
+          .replace('#include <opaque_fragment>', RIM_BODY + '#include <opaque_fragment>');
+      }
     };
     m.customProgramCacheKey = () => (prevKey ? prevKey.call(m) : '') + '|rim';
     m.needsUpdate = true;
