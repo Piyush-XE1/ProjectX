@@ -4,6 +4,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BUILDINGS, ROADS, SPAWN, toX, toZ } from './buildings.js';
 import { OSM_TREES } from './osm-outlines.js';
+import { applyNoise } from './noise.js';
 import { createMinimap } from './minimap.js';
 import { footprintPolygon, footprintRects } from './footprint.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
@@ -99,10 +100,11 @@ const lampBulbs = [];            // lamp bulbs (glow at night)
 const solids = [];               // building footprints {minX,maxX,minZ,maxZ} (player can't enter)
 const circles = [];              // round obstacles {x,z,r}: trees, fountain, parked cars
 
-function canvasTexture(w, h, draw) {
+function canvasTexture(w, h, draw, noise = null) {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   draw(c.getContext('2d'), w, h);
+  if (noise) applyNoise(c, noise);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = renderer.capabilities.getMaxAnisotropy();
@@ -129,7 +131,7 @@ function paveTexture() {
         g.fillRect(x + 1, y + 1, bw - 2, bh - 2);
       }
     }
-  });
+  }, { amount: 0.14, period: 4, seed: 11, tint: [30, 12, 0], tintAmount: 10 });
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
 }
@@ -140,7 +142,7 @@ function asphaltTexture() {
       g.fillStyle = choose(['#3b3f45', '#5a5f66', '#44484f']);
       g.fillRect(Math.random() * 256, Math.random() * 256, 1 + Math.random() * 2, 1 + Math.random() * 2);
     }
-  });
+  }, { amount: 0.18, period: 8, octaves: 5, seed: 23 });
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
 }
@@ -156,14 +158,24 @@ function lawnTexture() {
       g.fillStyle = 'rgba(170,150,95,0.18)';
       g.beginPath(); g.arc(Math.random() * 512, Math.random() * 512, 12 + Math.random() * 28, 0, Math.PI * 2); g.fill();
     }
-  });
+  }, { amount: 0.16, period: 4, seed: 37, tint: [40, 25, -10], tintAmount: 12 });
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
 }
 // real campus photos (crops from scripts/make-photo-textures.mjs); fall back to a flat colour
 const texLoader = new THREE.TextureLoader();
-function loadPhoto(name, fallbackColor) {
-  const t = texLoader.load(`/photos/${name}.jpg`, undefined, undefined, () => {
+function loadPhoto(name, fallbackColor, noise = null) {
+  const t = texLoader.load(`/photos/${name}.jpg`, (loaded) => {
+    if (!noise) return;
+    // procedural variation baked into the photo: shared by clones, since they share the source
+    const c = document.createElement('canvas');
+    c.width = loaded.image.width; c.height = loaded.image.height;
+    c.getContext('2d').drawImage(loaded.image, 0, 0);
+    applyNoise(c, noise);
+    loaded.source.data = c;
+    loaded.image = c;
+    loaded.needsUpdate = true;
+  }, undefined, () => {
     const c = document.createElement('canvas');
     c.width = c.height = 64;
     const g = c.getContext('2d');
@@ -178,9 +190,9 @@ function loadPhoto(name, fallbackColor) {
   return t;
 }
 const photoWall = (name) => new THREE.MeshStandardMaterial({ map: loadPhoto(name, '#a9583f'), roughness: 0.85 });
-const paveBase = loadPhoto('path', '#b5654b');
+const paveBase = loadPhoto('path', '#b5654b', { amount: 0.12, period: 4, seed: 41, tint: [25, 10, 0], tintAmount: 8 });
 const asphaltBase = asphaltTexture();
-const lawnBase = loadPhoto('lawn', '#6f9d4a');
+const lawnBase = loadPhoto('lawn', '#6f9d4a', { amount: 0.14, period: 6, seed: 53, tint: [35, 20, -8], tintAmount: 10 });
 // brick-paved footpath / plaza area on the ground
 function pavedArea(cx, cz, w, d, y) {
   const m = new THREE.Mesh(
@@ -324,7 +336,7 @@ function facadeTextures(wall, style = 'brick') {
         g.fillRect(w.x, w.y, w.w, w.h);
       }
     }
-  });
+  }, { amount: 0.08, period: 8, octaves: 5, seed: 5, persistence: 0.55 });
   return { day, emissive };
 }
 
