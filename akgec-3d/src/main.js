@@ -1347,15 +1347,25 @@ function updateWalker(w, dt) {
   const f = w.d / L;
   // walk on the pavement, 4.5 m to the side of the road centreline
   const nx = -(b.z - a.z) / L, nz = (b.x - a.x) / L;
-  const x = a.x + (b.x - a.x) * f + nx * 4.5;
-  const z = a.z + (b.z - a.z) * f + nz * 4.5;
+  const cxl = a.x + (b.x - a.x) * f, czl = a.z + (b.z - a.z) * f;
+  // keep off buildings: try the pavement on this side, then the other side, then the centreline
+  const wallAt = (x, z) => solids.some((s) => x > s.minX - 0.5 && x < s.maxX + 0.5 && z > s.minZ - 0.5 && z < s.maxZ + 0.5);
+  let side = 4.5;
+  if (wallAt(cxl + nx * side, czl + nz * side)) side = -4.5;
+  if (wallAt(cxl + nx * side, czl + nz * side)) side = 0;
+  const x = cxl + nx * side;
+  const z = czl + nz * side;
   // head turns smoothly into each new segment instead of snapping at corners
   const target = -Math.atan2(b.z - a.z, b.x - a.x);
   w.heading = w.heading === undefined ? target : turnAngle(w.heading, target, 1 - Math.exp(-10 * dt));
   // gait: a small bob and roll that follow the distance walked, so the figure feels like it is stepping
   w.gait = (w.gait ?? 0) + dt * w.speed * 4.2;
   const step = Math.sin(w.gait);
-  w.group.position.set(x + w.ox, Math.abs(step) * 0.05, z + w.oz);
+  // final push-out from any building, so side-steps and avoidance never leave a student inside a wall
+  const pos = { x: x + w.ox, z: z + w.oz };
+  resolve(pos, 0.45);
+  w.ox = pos.x - x; w.oz = pos.z - z;
+  w.group.position.set(pos.x, Math.abs(step) * 0.05, pos.z);
   w.group.rotation.y = w.heading;
   w.group.rotation.z = step * 0.03;
   // arms and legs swing in opposite pairs
