@@ -3,6 +3,10 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { BUILDINGS, LANES_X, LANES_Z } from './buildings.js';
 import { createMinimap } from './minimap.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 
 // ---------------------------------------------------------------- renderer
 const app = document.getElementById('app');
@@ -843,6 +847,23 @@ ui.reset.onclick = () => { ui.info.hidden = true; flyTo(HOME_POS, HOME_TARGET); 
 ui.walk.onclick = () => setWalking(!game.walking);
 document.getElementById('info-close').onclick = () => { ui.info.hidden = true; };
 
+// settings (gear icon) panel, fog controls
+const panel = document.getElementById('panel');
+const settingsBtn = document.getElementById('settings-btn');
+settingsBtn.onclick = () => {
+  panel.hidden = !panel.hidden;
+  settingsBtn.classList.toggle('active', !panel.hidden);
+};
+const fogBtn = document.getElementById('btn-fog');
+fogBtn.onclick = () => {
+  const on = fogPass.uniforms.enabled.value < 0.5;
+  fogPass.uniforms.enabled.value = on ? 1 : 0;
+  fogBtn.textContent = on ? 'Fog: on' : 'Fog: off';
+  fogBtn.classList.toggle('active', on);
+};
+const fogSlider = document.getElementById('fog-density');
+fogSlider.oninput = () => { fogPass.uniforms.density.value = Number(fogSlider.value); };
+
 // sidebar list
 const TYPE_ORDER = ['Academic', 'Administration', 'Hostel', 'Food', 'Event', 'Facility', 'Staff', 'Sports', 'Plaza', 'Green space', 'Parking', 'Entrance'];
 const sorted = [...BUILDINGS].sort((a, b) => TYPE_ORDER.indexOf(a.type) - TYPE_ORDER.indexOf(b.type));
@@ -1048,6 +1069,142 @@ function setWalking(on) {
   }
 }
 
+// ---------------------------------------------------------------- volumetric fog (post-process)
+// Ray-marches through a haze layer from the camera to each pixel's depth, so buildings
+// and trees block it. Density is noise-driven, thickest near the ground, and drifts slowly.
+const FOG_DAY = new THREE.Color('#cfe2ec');
+const FOG_NIGHT = new THREE.Color('#2b3550');
+const VolumetricFog = {
+  uniforms: {
+    tDiffuse: { value: null },
+    tDepth: { value: null },
+    invProj: { value: new THREE.Matrix4() },
+    camWorld: { value: new THREE.Matrix4() },
+    camPos: { value: new THREE.Vector3() },
+    fogColor: { value: FOG_DAY.clone() },
+    density: { value: 0.05 },
+    fogTop: { value: 30 },
+    time: { value: 0 },
+    sunDir: { value: new THREE.Vector3(0, 1, 0) },
+    sunColor: { value: new THREE.Color('#fff1d6') },
+    enabled: { value: 1 },
+  },
+  vertexShader: `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = vec4(position.xy, 0.0, 1.0);
+    }`,
+  fragmentShader: `
+    uniform sampler2D tDiffuse;
+    uniform sampler2D tDepth;
+    uniform mat4 invProj;
+    uniform mat4 camWorld;
+    uniform vec3 camPos;
+    uniform vec3 fogColor;
+    uniform float density;
+    uniform float fogTop;
+    uniform float time;
+    uniform vec3 sunDir;
+    uniform vec3 sunColor;
+    uniform float enabled;
+    varying vec2 vUv;
+
+    float hash3(vec3 p) {
+      p = fract(p * 0.3183099 + vec3(0.71, 0.113, 0.419));
+      p *= 17.0;
+      return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+    }
+    float vnoise(vec3 x) {
+      vec3 i = floor(x);
+      vec3 f = fract(x);
+      f = f * f * (3.0 - 2.0 * f);
+      float n000 = hash3(i);
+      float n100 = hash3(i + vec3(1.0, 0.0, 0.0));
+      float n010 = hash3(i + vec3(0.0, 1.0, 0.0));
+      float n110 = hash3(i + vec3(1.0, 1.0, 0.0));
+      float n001 = hash3(i + vec3(0.0, 0.0, 1.0));
+      float n101 = hash3(i + vec3(1.0, 0.0, 1.0));
+      float n011 = hash3(i + vec3(0.0, 1.0, 1.0));
+      float n111 = hash3(i + vec3(1.0, 1.0, 1.0));
+      return mix(mix(mix(n000, n100, f.x), mix(n010, n110, f.x), f.y),
+                 mix(mix(n001, n101, f.x), mix(n011, n111, f.x), f.y), f.z);
+    }
+    float fbm(vec3 p) {
+      float s = 0.0;
+      float a = 0.5;
+      for (int i = 0; i < 3; i++) {
+        s += a * vnoise(p);
+        p = p * 2.03 + vec3(1.7, 9.2, 3.1);
+        a *= 0.5;
+      }
+      return s;
+    }
+    float densityAt(vec3 p) {
+      float h = exp(-max(p.y, 0.0) * 0.1);
+      float n = fbm(p * 0.03 + vec3(time * 0.02, 0.0, time * 0.015));
+      return smoothstep(0.38, 0.72, n) * h;
+    }
+
+    void main() {
+      vec4 col = texture2D(tDiffuse, vUv);
+      if (enabled < 0.5) { gl_FragColor = col; return; }
+
+      float depth = texture2D(tDepth, vUv).x;
+      vec4 clip = vec4(vUv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
+      vec4 v = invProj * clip;
+      v /= v.w;
+      vec3 wp = (camWorld * v).xyz;
+      vec3 toP = wp - camPos;
+      float tMax = depth >= 1.0 ? 600.0 : length(toP);
+      vec3 dir = toP / max(length(toP), 1e-4);
+
+      // only march through the fog layer (y in [0, fogTop])
+      float t0 = 0.0;
+      float t1 = tMax;
+      if (abs(dir.y) > 1e-4) {
+        float ta = (0.0 - camPos.y) / dir.y;
+        float tb = (fogTop - camPos.y) / dir.y;
+        t0 = max(t0, min(ta, tb));
+        t1 = min(t1, max(ta, tb));
+      } else if (camPos.y < 0.0 || camPos.y > fogTop) {
+        t1 = -1.0;
+      }
+      if (t1 <= t0) { gl_FragColor = col; return; }
+
+      const int STEPS = 20;
+      float dt = (t1 - t0) / float(STEPS);
+      float jitter = hash3(vec3(gl_FragCoord.xy, time));
+      float T = 1.0;
+      vec3 S = vec3(0.0);
+      float phase = 0.4 + 0.6 * pow(max(dot(dir, sunDir), 0.0), 8.0);
+      for (int i = 0; i < STEPS; i++) {
+        float t = t0 + (float(i) + jitter) * dt;
+        float sigma = density * densityAt(camPos + dir * t);
+        if (sigma > 1e-4) {
+          vec3 lightCol = fogColor + sunColor * phase * 0.6;
+          S += T * sigma * dt * lightCol;
+          T *= exp(-sigma * dt);
+        }
+      }
+      gl_FragColor = vec4(col.rgb * T + S, 1.0);
+    }`,
+};
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const fogPass = new ShaderPass(VolumetricFog);
+composer.addPass(fogPass);
+composer.addPass(new OutputPass());
+// depth buffers for the fog pass (rebuilt on resize)
+function attachDepth() {
+  for (const rt of [composer.renderTarget1, composer.renderTarget2]) {
+    rt.depthTexture?.dispose();
+    rt.depthBuffer = true;
+    rt.depthTexture = new THREE.DepthTexture(rt.width, rt.height);
+  }
+}
+attachDepth();
+
 // ---------------------------------------------------------------- minimap
 const drawMinimap = createMinimap(document.getElementById('minimap'), {
   BUILDINGS, LANES_X, LANES_Z, trees: circles.filter((c) => c.tree),
@@ -1087,7 +1244,16 @@ function frame() {
   } else {
     controls.update();
   }
-  renderer.render(scene, camera);
+  camera.updateMatrixWorld();
+  const fu = fogPass.uniforms;
+  fu.invProj.value.copy(camera.projectionMatrixInverse);
+  fu.camWorld.value.copy(camera.matrixWorld);
+  fu.camPos.value.copy(camera.position);
+  fu.time.value = elapsed;
+  fu.fogColor.value.copy(FOG_DAY).lerp(FOG_NIGHT, nightT);
+  fu.sunDir.value.copy(sun.position).normalize();
+  fogPass.uniforms.tDepth.value = composer.readBuffer.depthTexture;
+  composer.render();
   if (game.walking) {
     drawMinimap({ mode: 'walk', px: player.x, pz: player.z, yaw: game.camYaw, radius: 95, cars: trafficView() });
   } else {
@@ -1113,4 +1279,6 @@ window.addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
+  composer.setSize(innerWidth, innerHeight);
+  attachDepth();
 });
