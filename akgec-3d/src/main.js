@@ -1,7 +1,7 @@
 import './style.css';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { BUILDINGS, ROADS, SPAWN } from './buildings.js';
+import { BUILDINGS, ROADS, SPAWN, toX, toZ } from './buildings.js';
 import { createMinimap } from './minimap.js';
 import { footprintPolygon, footprintRects } from './footprint.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
@@ -741,6 +741,25 @@ function addTree(x, z) {
     if (nearRoad(x, z, 3) || inZone(x, z, 3)) continue;
     addTree(x, z);
     placed++;
+  }
+}
+
+// OSM tree rows (natural=tree_row), [lat, lon] polylines
+const OSM_TREE_ROWS = [
+  [[28.6743501,77.5044800],[28.6743213,77.5044490],[28.6742920,77.5044554],[28.6742678,77.5045012],[28.6742813,77.5047023],[28.6743731,77.5047121],[28.6743501,77.5044800]],
+  [[28.6743340,77.5041455],[28.6743531,77.5043694],[28.6743254,77.5044126],[28.6742954,77.5044059],[28.6742669,77.5043720],[28.6742525,77.5041344],[28.6743340,77.5041455]],
+];
+{
+  for (const row of OSM_TREE_ROWS) {
+    const pts = row.map(([la, lo]) => ({ x: toX(lo), z: toZ(la) }));
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const a0 = pts[i], a1 = pts[i + 1];
+      const len = Math.hypot(a1.x - a0.x, a1.z - a0.z);
+      for (let d = 0; d < len; d += 4) {
+        const t = d / len;
+        addTree(a0.x + (a1.x - a0.x) * t, a0.z + (a1.z - a0.z) * t);
+      }
+    }
   }
 }
 
