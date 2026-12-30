@@ -370,10 +370,27 @@ const box = (w, h, d, color, opts = {}) => {
 
 // ---------------------------------------------------------------- ground
 const groundMat = newSurface(cloneTex(lawnBase, 110, 110), 1, { color: '#ffffff' });
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(1100, 1100), groundMat);
-ground.rotation.x = -Math.PI / 2;
-ground.receiveShadow = true;
-scene.add(ground);
+// the amphitheatre is sunk below the lawn, so the lawn has a hole there
+const AMPHI_R = 21.6;     // outer radius of the seating
+const AMPHI_FLOOR = -1.55; // arena floor, below ground level
+{
+  const amphiB = BUILDINGS.find((b) => b.kind === 'amphi');
+  const shape = new THREE.Shape();
+  shape.moveTo(-550, -550); shape.lineTo(550, -550); shape.lineTo(550, 550); shape.lineTo(-550, 550); shape.closePath();
+  if (amphiB) {
+    const hole = new THREE.Path();
+    hole.absarc(amphiB.cx, -amphiB.cz, AMPHI_R, 0, Math.PI * 2, true);   // shape y = -world z
+    shape.holes.push(hole);
+  }
+  const geo = new THREE.ShapeGeometry(shape, 24);
+  const pos = geo.attributes.position, uv = geo.attributes.uv;
+  // same 0..1 texture mapping as the old 1100 m plane, so the lawn texture does not change
+  for (let i = 0; i < pos.count; i++) uv.setXY(i, (pos.getX(i) + 550) / 1100, (pos.getY(i) + 550) / 1100);
+  geo.rotateX(-Math.PI / 2);
+  const ground = new THREE.Mesh(geo, groundMat);
+  ground.receiveShadow = true;
+  scene.add(ground);
+}
 
 // ---------------------------------------------------------------- roads
 const roadMat = new THREE.MeshStandardMaterial({ color: '#3b3f45', roughness: 0.95 });
@@ -919,24 +936,53 @@ function addArc(b) {
   b.top = h;
 }
 
-// amphitheatre: stepped concentric seating rising outward, with a stage
+// one seating ring as a flat shape, with an opening (gapAngle +/- gapHalf) for the stairs
+function ringWithGap(ri, ro, gapAngle, gapHalf) {
+  const a0 = gapAngle + gapHalf, a1 = gapAngle - gapHalf + Math.PI * 2;
+  const s = new THREE.Shape();
+  s.moveTo(ro * Math.cos(a0), ro * Math.sin(a0));
+  s.absarc(0, 0, ro, a0, a1, false);
+  s.lineTo(ri * Math.cos(a1), ri * Math.sin(a1));
+  s.absarc(0, 0, ri, a1, a0, true);
+  s.closePath();
+  return s;
+}
+
+// amphitheatre: a sunken bowl. The arena floor is below ground; the seating rises outward from it
+// to just above the lawn, with a stairway down from the lawn on the stage side.
 function addAmphi(b) {
   const concrete = new THREE.MeshStandardMaterial({ color: '#c9c3b5', roughness: 0.9 });
   const seatA = new THREE.MeshStandardMaterial({ color: '#8c4a33', roughness: 0.8 });
   const group = new THREE.Group();
+  const STAIR_SIDE = -Math.PI / 2;          // shape angle -pi/2 is world +z: the stairs face +z
   for (let i = 0; i < 5; i++) {
-    const ri = 5 + i * 2.6, ro = ri + 2.6, hgt = 0.6 + i * 0.7;
-    const shape = new THREE.Shape();
-    shape.absarc(0, 0, ro, 0, Math.PI * 2, false);
-    const hole = new THREE.Path();
-    hole.absarc(0, 0, ri, 0, Math.PI * 2, true);
-    shape.holes.push(hole);
-    const geo = new THREE.ExtrudeGeometry(shape, { depth: hgt, bevelEnabled: false, curveSegments: 40 }).rotateX(-Math.PI / 2);
+    const ri = 5 + i * 2.6, ro = ri + 2.6;
+    const top = AMPHI_FLOOR + 0.36 * (i + 1);   // each row rises above the one in front of it
+    const shape = ringWithGap(ri, ro, STAIR_SIDE, 2.2 / ri);   // ~4.4 m wide opening
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: top - AMPHI_FLOOR, bevelEnabled: false, curveSegments: 40 })
+      .rotateX(-Math.PI / 2).translate(0, AMPHI_FLOOR, 0);
     const step = new THREE.Mesh(geo, [seatA, concrete]);
     step.castShadow = step.receiveShadow = true;
     group.add(step);
   }
-  const stage = box(10, 1.2, 5, 0, { color: '#9e9383' }); stage.position.set(0, 0.6, 0);
+  // arena floor, visible through the opening and inside the seating
+  const floorGeo = new THREE.CircleGeometry(AMPHI_R, 40).rotateX(-Math.PI / 2).translate(0, AMPHI_FLOOR, 0);
+  const floor = new THREE.Mesh(floorGeo, concrete);
+  floor.receiveShadow = true;
+  group.add(floor);
+  // stairs: eight treads, each 0.2 m down, from the lawn (first tread just above it) to the arena floor
+  const TREADS = 8, TREAD_D = 2.0, RISE = 0.2;
+  for (let k = 0; k < TREADS; k++) {
+    const top = 0.05 - RISE * k;
+    const zc = AMPHI_R - TREAD_D * (k + 0.5);
+    const tread = box(4.4, top - AMPHI_FLOOR, TREAD_D, '#c9c3b5');
+    tread.position.set(0, (top + AMPHI_FLOOR) / 2, zc);
+    tread.castShadow = tread.receiveShadow = true;
+    group.add(tread);
+  }
+  // stage: a low platform on the arena floor, at the foot of the stairs
+  const stage = box(10, 0.4, 5, '#9e9383');
+  stage.position.set(0, AMPHI_FLOOR + 0.2, 0);
   group.add(stage);
   group.position.set(b.cx, 0, b.cz);
   group.traverse((o) => { if (o.isMesh) { o.userData.building = b; pick.push(o); } });
