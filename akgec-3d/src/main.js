@@ -13,6 +13,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 
 // ---------------------------------------------------------------- renderer
 const app = document.getElementById('app');
@@ -1836,7 +1837,31 @@ composer.addPass(new RenderPass(scene, camera));
 // ambient occlusion: soft darkening where walls meet ground and in building recesses (radius in metres)
 const fogPass = new ShaderPass(VolumetricFog);
 composer.addPass(fogPass);
-composer.addPass(new OutputPass());
+// bloom: only the brightest pixels (lit windows, lamps, the sun on water) glow
+const bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.5, 0.4, 1.5);
+composer.addPass(bloomPass);
+// colour grading: saturation, contrast and a warm (day) to cool (night) tint, applied in linear light
+const gradePass = new ShaderPass({
+  uniforms: {
+    tDiffuse: { value: null },
+    saturation: { value: 1.08 },
+    contrast: { value: 1.05 },
+    tint: { value: new THREE.Vector3(1.03, 1.0, 0.95) },
+  },
+  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `
+    uniform sampler2D tDiffuse; uniform float saturation; uniform float contrast; uniform vec3 tint;
+    varying vec2 vUv;
+    void main() {
+      vec4 c = texture2D(tDiffuse, vUv);
+      float l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
+      vec3 col = mix(vec3(l), c.rgb, saturation);
+      col = (col - 0.18) * contrast + 0.18;
+      gl_FragColor = vec4(max(col * tint, 0.0), c.a);
+    }`,
+});
+composer.addPass(gradePass);
+composer.addPass(new OutputPass());   // ACES filmic tone mapping (renderer.toneMapping) and sRGB encoding
 // depth buffers for the fog pass (rebuilt on resize)
 function attachDepth() {
   for (const rt of [composer.renderTarget1, composer.renderTarget2]) {
@@ -1864,6 +1889,12 @@ function frame() {
 
   nightT += (nightTarget - nightT) * Math.min(1, dt * 2.5);
   updateEnvironment(nightT);
+  // bloom mostly at night (lit windows and lamps); faint by day so hot highlights don't glow
+  bloomPass.strength = lerp(0.12, 0.5, nightT);
+  // grade warm by day, cool by night
+  gradePass.uniforms.tint.value.set(
+    lerp(1.03, 0.9, nightT), lerp(1.0, 0.97, nightT), lerp(0.95, 1.1, nightT)
+  );
 
   for (const w of walkers) updateWalker(w, simDt);
   for (const c of cars) updateCar(c, simDt);
