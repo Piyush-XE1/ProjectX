@@ -43,7 +43,9 @@ controls.update();
 const hemi = new THREE.HemisphereLight(0xffffff, 0x445533, 1.1);
 scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff1d6, 2.2);
-sun.position.set(120, 220, 80);
+const SUN_OFFSET = new THREE.Vector3(120, 220, 80);   // direction the sun comes from
+sun.position.copy(SUN_OFFSET);
+scene.add(sun.target);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -520, right: 520, top: 520, bottom: -520, near: 10, far: 1400 });
@@ -1457,7 +1459,21 @@ function frame() {
   fu.camPos.value.copy(camera.position);
   fu.time.value = elapsed;
   fu.fogColor.value.copy(FOG_DAY).lerp(FOG_NIGHT, nightT);
-  fu.sunDir.value.copy(sun.position).normalize();
+  fu.sunDir.value.copy(SUN_OFFSET).normalize();
+  // shadows: a tight, sharp box around the character when walking; a wide box in orbit view.
+  // The box is snapped to whole shadow-map texels so shadows don't shimmer as it moves.
+  const focusX = game.walking ? player.x : controls.target.x;
+  const focusZ = game.walking ? player.z : controls.target.z;
+  const reach = game.walking ? 130 : 520;
+  if (sun.shadow.camera.right !== reach) {
+    Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach });
+    sun.shadow.camera.updateProjectionMatrix();
+  }
+  const texel = (2 * reach) / sun.shadow.mapSize.x;
+  const sx = Math.round(focusX / texel) * texel, sz = Math.round(focusZ / texel) * texel;
+  sun.target.position.set(sx, 0, sz);
+  sun.position.set(sx + SUN_OFFSET.x, SUN_OFFSET.y, sz + SUN_OFFSET.z);
+  sun.target.updateMatrixWorld();
   fogPass.uniforms.tDepth.value = composer.readBuffer.depthTexture;
   composer.render();
   if (game.walking) {
