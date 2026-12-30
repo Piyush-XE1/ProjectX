@@ -975,8 +975,10 @@ function nearRoad(x, z, pad) {
 // across the crown and is darker underneath. Three shared shapes, one shared material.
 const canopyBases = ['#3f7d3a', '#4e8f42', '#35703a'];
 function canopyCluster(base) {
+  // leaf clusters: a main crown with smaller lobes around it for a natural, irregular silhouette
   const lobes = [[0, 0, 0, 1.0], [0.75, 0.35, 0.25, 0.72], [-0.7, 0.25, -0.35, 0.78],
-    [0.15, 0.75, -0.55, 0.62], [-0.25, -0.25, 0.75, 0.66], [0.55, -0.05, -0.7, 0.6]];
+    [0.15, 0.75, -0.55, 0.62], [-0.25, -0.25, 0.75, 0.66], [0.55, -0.05, -0.7, 0.6],
+    [-0.95, -0.35, 0.45, 0.5], [0.9, -0.5, 0.7, 0.48], [0.1, 0.95, 0.6, 0.5], [-0.35, 0.6, -0.95, 0.46]];
   const parts = lobes.map(([x, y, z, r]) => {
     const g = lumpy(new THREE.IcosahedronGeometry(3.0 * r, 2));
     g.translate(x * 3.0, y * 3.0, z * 3.0);
@@ -995,7 +997,22 @@ function canopyCluster(base) {
   return merged;
 }
 const trunkMat = new THREE.MeshStandardMaterial({ color: '#6b4a2b', roughness: 1 });
-const trunkGeo = new THREE.CylinderGeometry(0.25, 0.5, 4.0, 7);
+// tapered trunk with five branches that lean up and out; the tips are buried in the canopy
+const trunkGeo = (() => {
+  const parts = [new THREE.CylinderGeometry(0.2, 0.5, 4.4, 9, 3).translate(0, 2.2, 0)];
+  const branches = [
+    [[0, 2.0, 0], [1.6, 4.4, 0.8]], [[0, 2.2, 0], [-1.5, 4.6, 0.6]], [[0, 2.4, 0], [0.4, 5.0, -1.6]],
+    [[0, 2.6, 0], [-0.6, 5.4, 1.5]], [[0, 3.0, 0], [0.1, 5.8, 0.1]],
+  ];
+  for (const [a, b] of branches) {
+    const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b);
+    const dir = B.clone().sub(A), len = dir.length();
+    const g = new THREE.CylinderGeometry(0.05, 0.15, len, 6).translate(0, len / 2, 0);
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize()));
+    parts.push(g.translate(A.x, A.y, A.z));
+  }
+  return mergeGeometries(parts);
+})();
 const canopyGeos = canopyBases.map((b) => canopyCluster(b));
 const canopyMat = withSSS(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true }), { color: '#9be05a', strength: 0.6 });
 const treeSpecs = [];   // every tree, recorded here and turned into instanced meshes once all are placed
@@ -1054,7 +1071,7 @@ const OSM_TREE_ROWS = [
   const up = new THREE.Vector3(0, 1, 0);
   const fill = canopyGeos.map(() => 0);
   treeSpecs.forEach((t, i) => {
-    trunkInst.setMatrixAt(i, m4.compose(pos.set(t.x, 1.75, t.z), q.identity(), sc.set(1, 1, 1)));
+    trunkInst.setMatrixAt(i, m4.compose(pos.set(t.x, 0, t.z), q.setFromAxisAngle(up, t.ry), sc.setScalar(t.s)));
     const k = fill[t.v]++;
     canopyInst[t.v].setMatrixAt(k, m4.compose(pos.set(t.x, 5.2 * t.s, t.z), q.setFromAxisAngle(up, t.ry), sc.setScalar(t.s)));
   });
