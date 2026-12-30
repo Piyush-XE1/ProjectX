@@ -28,6 +28,38 @@ const NIGHT_SKY = new THREE.Color('#0b1026');
 scene.background = DAY_SKY.clone();
 scene.fog = new THREE.Fog(DAY_SKY.clone(), 380, 950);
 
+// sky dome: gradient from a pale horizon to a deeper zenith, with a soft glow around the sun
+const skyUniforms = {
+  top: { value: new THREE.Color('#3f7fd0') },
+  horizon: { value: new THREE.Color('#e4f2ff') },
+  sunDir: { value: new THREE.Vector3(120, 220, 80).normalize() },
+};
+const sky = new THREE.Mesh(
+  new THREE.SphereGeometry(1900, 32, 16),
+  new THREE.ShaderMaterial({
+    uniforms: skyUniforms,
+    side: THREE.BackSide,
+    depthWrite: false,
+    vertexShader: `
+      varying vec3 vDir;
+      void main() {
+        vDir = normalize(position);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `
+      uniform vec3 top; uniform vec3 horizon; uniform vec3 sunDir;
+      varying vec3 vDir;
+      void main() {
+        float h = clamp(vDir.y, 0.0, 1.0);
+        vec3 col = mix(horizon, top, pow(h, 0.55));
+        float s = max(dot(normalize(vDir), normalize(sunDir)), 0.0);
+        col += vec3(1.0, 0.92, 0.75) * (pow(s, 48.0) * 0.5 + pow(s, 6.0) * 0.12);
+        gl_FragColor = vec4(col, 1.0);
+      }`,
+  })
+);
+sky.renderOrder = -1;
+scene.add(sky);
 const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.5, 2000);
 const HOME_POS = new THREE.Vector3(-330, 280, 360);
 const HOME_TARGET = new THREE.Vector3(0, 0, -20);
@@ -1005,6 +1037,8 @@ let nightT = 0, nightTarget = 0;
 const groundDay = new THREE.Color('#ffffff'), groundNight = new THREE.Color('#2c3b33');
 function updateEnvironment(t) {
   scene.background.copy(DAY_SKY).lerp(NIGHT_SKY, t);
+  skyUniforms.top.value.set('#3f7fd0').lerp(NIGHT_SKY, t);
+  skyUniforms.horizon.value.copy(DAY_SKY).lerp(NIGHT_SKY, t);
   scene.fog.color.copy(scene.background);
   hemi.intensity = lerp(1.1, 0.25, t);
   sun.intensity = lerp(2.2, 0.05, t);
