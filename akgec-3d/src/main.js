@@ -6,6 +6,7 @@ import { BUILDINGS, ROADS, SPAWN, toX, toZ } from './buildings.js';
 import { OSM_TREES } from './osm-outlines.js';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { LightProbeGenerator } from 'three/examples/jsm/lights/LightProbeGenerator.js';
 import { applyNoise, normalFromCanvas, roughnessFromCanvas } from './noise.js';
 import { createMinimap } from './minimap.js';
 import { footprintPolygon, footprintRects } from './footprint.js';
@@ -948,18 +949,10 @@ const trunkMat = new THREE.MeshStandardMaterial({ color: '#6b4a2b', roughness: 1
 const trunkGeo = new THREE.CylinderGeometry(0.25, 0.5, 4.0, 7);
 const canopyGeos = canopyBases.map((b) => canopyCluster(b));
 const canopyMat = withSSS(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true }), { color: '#9be05a', strength: 0.6 });
+const treeSpecs = [];   // every tree, recorded here and turned into instanced meshes once all are placed
 function addTree(x, z) {
-  const g = new THREE.Group();
-  const trunk = new THREE.Mesh(trunkGeo, trunkMat);
-  trunk.position.y = 1.75; trunk.castShadow = true;
   const s = rand(0.9, 1.4);
-  const canopy = new THREE.Mesh(canopyGeos[randInt(canopyGeos.length)], canopyMat);
-  canopy.scale.setScalar(s);
-  canopy.rotation.y = rand(0, Math.PI * 2);   // each tree turned differently
-  canopy.position.y = 5.2 * s; canopy.castShadow = true;
-  g.add(trunk, canopy);
-  g.position.set(x, 0, z);
-  scene.add(g);
+  treeSpecs.push({ x, z, s, ry: rand(0, Math.PI * 2), v: randInt(canopyGeos.length) });   // each tree turned differently
   circles.push({ x, z, r: 0.9, tree: true });
 }
 {
@@ -996,6 +989,27 @@ const OSM_TREE_ROWS = [
       }
     }
   }
+}
+
+// instancing: all trees share one trunk mesh and one canopy mesh per canopy variant (one draw call each)
+{
+  const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, treeSpecs.length);
+  trunkInst.castShadow = true; trunkInst.frustumCulled = false;
+  const canopyInst = canopyGeos.map((g, v) => {
+    const im = new THREE.InstancedMesh(g, canopyMat, Math.max(1, treeSpecs.filter((t) => t.v === v).length));
+    im.count = treeSpecs.filter((t) => t.v === v).length;
+    im.castShadow = true; im.frustumCulled = false;
+    return im;
+  });
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pos = new THREE.Vector3();
+  const up = new THREE.Vector3(0, 1, 0);
+  const fill = canopyGeos.map(() => 0);
+  treeSpecs.forEach((t, i) => {
+    trunkInst.setMatrixAt(i, m4.compose(pos.set(t.x, 1.75, t.z), q.identity(), sc.set(1, 1, 1)));
+    const k = fill[t.v]++;
+    canopyInst[t.v].setMatrixAt(k, m4.compose(pos.set(t.x, 5.2 * t.s, t.z), q.setFromAxisAngle(up, t.ry), sc.setScalar(t.s)));
+  });
+  scene.add(trunkInst, ...canopyInst);
 }
 
 // ---------------------------------------------------------------- street lamps
@@ -1199,6 +1213,7 @@ function updateEnvironment(t) {
   scene.fog.color.copy(scene.background);
   // softer, studio-like daylight: more sky fill, a gentler sun (night unchanged)
   hemi.intensity = lerp(1.3, 0.25, t);
+  if (giProbe) giProbe.intensity = lerp(0.6, 0.15, t);
   sun.intensity = lerp(1.9, 0.05, t);
   groundMat.color.copy(groundDay).lerp(groundNight, t);
   for (const m of litMaterials) m.emissiveIntensity = t * 1.3;
@@ -1890,6 +1905,7 @@ function frame() {
 
   nightT += (nightTarget - nightT) * Math.min(1, dt * 2.5);
   updateEnvironment(nightT);
+  updateLeaves(elapsed, dt);
   // bloom mostly at night (lit windows and lamps); faint by day so hot highlights don't glow
   bloomPass.strength = lerp(0.12, 0.5, nightT);
   // grade warm by day, cool by night
@@ -1953,6 +1969,55 @@ function frame() {
   }
 
 }
+// particles: leaves drifting down from the canopies (one instanced mesh, moved each frame)
+const LEAVES = 600;
+const leaves = new THREE.InstancedMesh(
+  new THREE.PlaneGeometry(0.35, 0.22),
+  new THREE.MeshStandardMaterial({ color: '#ffffff', side: THREE.DoubleSide, roughness: 0.8 }),
+  LEAVES
+);
+const leafTints = ['#7cae3f', '#9bc24b', '#c9a23a', '#8b5a2b'];
+const leafData = [];
+for (let i = 0; i < LEAVES; i++) {
+  const t = treeSpecs.length ? treeSpecs[randInt(treeSpecs.length)] : { x: 0, z: 0, s: 1 };
+  const top = 6 * t.s + rand(0, 2);
+  leafData.push({ x: t.x, z: t.z, r: rand(0.5, 4) * t.s, a: rand(0, Math.PI * 2), y: rand(0.3, top), top, speed: rand(0.5, 1.0), phase: rand(0, 100) });
+  leaves.setColorAt(i, new THREE.Color(leafTints[randInt(leafTints.length)]));
+}
+leaves.instanceColor.needsUpdate = true;
+leaves.frustumCulled = false;
+scene.add(leaves);
+const _lm = new THREE.Matrix4(), _lq = new THREE.Quaternion(), _ls = new THREE.Vector3(1, 1, 1), _lp = new THREE.Vector3(), _le = new THREE.Euler();
+function updateLeaves(elapsed, dt) {
+  for (let i = 0; i < LEAVES; i++) {
+    const d = leafData[i];
+    d.y -= d.speed * dt;
+    if (d.y < 0.3) { d.y = d.top; d.a = rand(0, Math.PI * 2); }    // respawn at the canopy top
+    const sway = Math.sin(elapsed * 1.3 + d.phase) * 0.9;
+    _lp.set(d.x + Math.cos(d.a) * d.r + sway, d.y, d.z + Math.sin(d.a) * d.r + Math.cos(elapsed * 0.9 + d.phase) * 0.6);
+    _le.set(elapsed * 1.7 + d.phase, elapsed * 1.1 + d.phase, 0);
+    _lq.setFromEuler(_le);
+    leaves.setMatrixAt(i, _lm.compose(_lp, _lq, _ls));
+  }
+  leaves.instanceMatrix.needsUpdate = true;
+}
+
+// ---------------------------------------------------------------- global illumination (baked)
+// One cube-map capture of the campus gives indirect light with colour bleeding from walls, roofs and grass.
+// It is captured once at start-up, so it does not follow the sun; its strength does follow day and night.
+let giProbe = null;
+{
+  const giTarget = new THREE.WebGLCubeRenderTarget(128, { type: THREE.HalfFloatType });
+  const giCam = new THREE.CubeCamera(0.5, 3000, giTarget);
+  giCam.position.set(-100, 2, -30);     // middle of the campus
+  scene.add(giCam);
+  giCam.update(renderer, scene);
+  scene.remove(giCam);
+  giProbe = LightProbeGenerator.fromCubeRenderTarget(renderer, giTarget);
+  giProbe.intensity = 0.6;
+  scene.add(giProbe);
+}
+
 // ---------------------------------------------------------------- rim light and reflections
 // Reflections: a neutral studio environment, applied at low strength so surfaces pick up soft highlights
 // and sheen without changing their colour much.
