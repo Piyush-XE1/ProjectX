@@ -3,7 +3,7 @@
 // bounding boxes, so buildings are rectangles. Names follow the Google Maps labels
 // where OSM has none. Units are metres. x = east, z = south (north is -z).
 import { REF, ROADS as RAW_ROADS, BLOCKS, POINTS, GATE_LATLON } from './campus-data.js';
-import { OSM_OUTLINES } from './osm-outlines.js';
+import { OSM_OUTLINES, OSM_ROOF_COLOURS } from './osm-outlines.js';
 
 const K_LAT = 111000;                                   // metres per degree of latitude
 const K_LON = 111320 * Math.cos((REF.lat * Math.PI) / 180); // metres per degree of longitude
@@ -57,6 +57,7 @@ export const BUILDINGS = [
       photo: blk.photo,
       ...r,
       ...(poly ? { poly } : {}),
+      ...(OSM_ROOF_COLOURS[blk.id] ? { roofColor: OSM_ROOF_COLOURS[blk.id] } : {}),
       floors: blk.levels ?? DEFAULT_FLOORS[blk.type] ?? 3,
     };
   }),
