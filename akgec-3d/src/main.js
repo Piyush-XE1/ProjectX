@@ -972,8 +972,23 @@ function addArc(b) {
     bm.castShadow = bm.receiveShadow = true;
     mesh.add(bm);
   }
-  // brick base piers with cream caps, under the outer edge
+  // white balcony rails on the outer edge of each floor band, and a brick stair tower
   const brick = new THREE.MeshStandardMaterial({ color: '#a4502f', roughness: 0.85 });
+  const rail = new THREE.MeshStandardMaterial({ color: '#f2efe8', roughness: 0.5 });
+  for (let f = 1; f <= floors; f++) {
+    const Ro = R + 0.9, ri = Ro - 0.12, n3 = 48;
+    const rs = new THREE.Shape();
+    for (let i = 0; i <= n3; i++) { const a = (Math.PI * i) / n3; i ? rs.lineTo(Ro * Math.cos(a), Ro * Math.sin(a)) : rs.moveTo(Ro * Math.cos(a), Ro * Math.sin(a)); }
+    for (let i = n3; i >= 0; i--) { const a = (Math.PI * i) / n3; rs.lineTo(ri * Math.cos(a), ri * Math.sin(a)); }
+    const rg = new THREE.ExtrudeGeometry(rs, { depth: 0.95, bevelEnabled: false, curveSegments: n3 }).rotateX(-Math.PI / 2).translate(0, f * 3.6 + 0.35, 0);
+    mesh.add(new THREE.Mesh(rg, rail));
+  }
+  const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.7, h + 1.8, 14), brick);
+  const ta = Math.PI * 0.14;
+  tower.position.set(b.cx - (R + 0.2) * Math.cos(ta), (h + 1.8) / 2, b.cz + (R + 0.2) * Math.sin(ta));
+  tower.castShadow = true;
+  scene.add(tower);
+  // brick base piers with cream caps, under the outer edge
   for (let i = 0; i < 9; i++) {
     const a = (Math.PI * (i + 0.5)) / 9;
     const px = b.cx - (R + 0.7) * Math.cos(a), pz = b.cz + (R + 0.7) * Math.sin(a);
@@ -1129,6 +1144,13 @@ function addFaithRoof(b, h) {
     p.position.set(Math.sin(a) * 15.2, h + 1.3, Math.cos(a) * 15.2);
     p.rotation.y = a;
     g.add(p);
+  }
+  // flat white canopy wings on both sides of the pavilion, as in the photo
+  for (const sx of [-1, 1]) {
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(12, 0.4, 4.2), white);
+    wing.position.set(sx * 21.5, h + 2.7, 0);
+    wing.castShadow = true;
+    g.add(wing);
   }
   g.add(roof, eave, lantern, cap, ring);
   g.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
