@@ -3,6 +3,8 @@
 // campus layout; each frame it is rotated/centred on the view and overlaid with
 // labels, traffic and the player marker.
 
+import { footprintPolygon } from './footprint.js';
+
 const ORIGIN = 210;          // base map covers world [-210, 210] on both axes
 const EXTENT = 420;
 const BASE_PX = 1400;
@@ -50,6 +52,18 @@ function drawBase(g, { BUILDINGS, LANES_X, LANES_Z, trees }) {
   // lane markings
   for (const x of LANES_X) for (let z = zMin + 6; z < zMax - 6; z += 12) R(x, z, 0.4, 4, '#ececec');
   for (const z of LANES_Z) for (let x = xMin + 6; x < xMax - 6; x += 12) R(x, z, 4, 0.4, '#ececec');
+
+  // filled polygon in world metres (used for U and L footprints)
+  const polyFill = (pts, color, dx = 0, dz = 0) => {
+    g.beginPath();
+    pts.forEach(([x, z], i) => {
+      const [u, v] = M(x + dx, z + dz);
+      i ? g.lineTo(u, v) : g.moveTo(u, v);
+    });
+    g.closePath();
+    g.fillStyle = color;
+    g.fill();
+  };
 
   // zones first (lawns, parking, fields, courts, plaza, amphitheatre)
   for (const b of BUILDINGS) {
@@ -99,17 +113,24 @@ function drawBase(g, { BUILDINGS, LANES_X, LANES_Z, trees }) {
   // building shadows (sun from the south-east), then roofs
   for (const b of BUILDINGS) {
     if (b.kind !== 'building' && b.kind !== 'arc') continue;
-    R(b.cx - 3, b.cz - 3, b.w, b.d, 'rgba(0,0,0,0.35)');   // sun from the south-east
+    const poly = footprintPolygon(b);
+    if (poly) polyFill(poly, 'rgba(0,0,0,0.35)', -3, -3);   // sun from the south-east
+    else R(b.cx - 3, b.cz - 3, b.w, b.d, 'rgba(0,0,0,0.35)');
   }
   for (const b of BUILDINGS) {
     const { cx, cz, w, d } = b;
     if (b.kind === 'building') {
       const roof = b.color ?? ROOF;
-      R(cx, cz, w, d, roof);
-      const [u, v] = M(cx - w / 2, cz - d / 2);
-      g.strokeStyle = ROOF_EDGE; g.lineWidth = 0.8 * K;
-      g.strokeRect(u, v, w * K, d * K);
-      for (let i = 0; i < 6; i++) R(cx + rnd(-w / 2 + 3, w / 2 - 3), cz + rnd(-d / 2 + 3, d / 2 - 3), 1.8, 1.8, '#8c8c8c');
+      const poly = footprintPolygon(b);
+      if (poly) {
+        polyFill(poly, roof);
+      } else {
+        R(cx, cz, w, d, roof);
+        const [u, v] = M(cx - w / 2, cz - d / 2);
+        g.strokeStyle = ROOF_EDGE; g.lineWidth = 0.8 * K;
+        g.strokeRect(u, v, w * K, d * K);
+        for (let i = 0; i < 6; i++) R(cx + rnd(-w / 2 + 3, w / 2 - 3), cz + rnd(-d / 2 + 3, d / 2 - 3), 1.8, 1.8, '#8c8c8c');
+      }
     } else if (b.kind === 'arc') {
       // semicircular lecture block, open towards the south (see addArc)
       const Ro = Math.min(w, d) / 2 - 1, Ri = Ro - 4, n = 48;

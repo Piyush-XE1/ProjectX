@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { BUILDINGS, LANES_X, LANES_Z } from './buildings.js';
 import { createMinimap } from './minimap.js';
+import { footprintPolygon, footprintRects } from './footprint.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
@@ -479,6 +480,21 @@ function addBuilding(b) {
   const h = b.h ?? floors * 3.6;
   const color = b.color ?? TYPE_COLORS[b.type] ?? '#e0ddd5';
   const tex = facadeTextures(color, b.facade);
+  if (b.shape) {
+    // U / L footprints: extrude the outline (same materials as the box version)
+    const roofM = new THREE.MeshStandardMaterial({ color: '#7d838b', roughness: 1 });
+    const wallM = facadeMaterial(tex, 1, 1);
+    for (const t of [wallM.map, wallM.emissiveMap]) t.repeat.set(1 / 4, 1 / 4);
+    const outline = new THREE.Shape(footprintPolygon(b).map(([x, z]) => new THREE.Vector2(x, -z)));
+    const geo = new THREE.ExtrudeGeometry(outline, { depth: h, bevelEnabled: false }).rotateX(-Math.PI / 2);
+    const mesh = new THREE.Mesh(geo, [roofM, wallM]);   // groups: 0 = roof, 1 = walls
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.userData.building = b;
+    scene.add(mesh);
+    pick.push(mesh);
+    b.top = h;
+    return;
+  }
   const geo = new THREE.BoxGeometry(b.w, h, b.d);
   geo.translate(0, h / 2, 0);
   const side = (len) => facadeMaterial(tex, len, h);
@@ -560,9 +576,7 @@ function addAmphi(b) {
 
 // ---------------------------------------------------------------- build campus
 for (const b of BUILDINGS) {
-  if (b.kind === 'building' || b.kind === 'arc') {
-    solids.push({ minX: b.cx - b.w / 2, maxX: b.cx + b.w / 2, minZ: b.cz - b.d / 2, maxZ: b.cz + b.d / 2 });
-  }
+  if (b.kind === 'building' || b.kind === 'arc') solids.push(...footprintRects(b));
   if (b.kind === 'building') addBuilding(b);
   else if (b.kind === 'arc') addArc(b);
   else if (b.kind === 'amphi') addAmphi(b);
