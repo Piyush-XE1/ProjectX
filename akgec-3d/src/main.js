@@ -583,6 +583,27 @@ function addBuilding(b) {
     mesh.userData.building = b;
     scene.add(mesh);
     pick.push(mesh);
+    if (b.roofShape === 'pyramidal' && b.poly) {
+      // pyramid roof: apex above the centroid, one triangle per outline edge
+      const ring = footprintPolygon(b);
+      const cx = ring.reduce((t, p) => t + p[0], 0) / ring.length;
+      const cz = ring.reduce((t, p) => t + p[1], 0) / ring.length;
+      const apexY = h + 4.5;
+      const pos = [];
+      for (let i = 0; i < ring.length; i++) {
+        const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % ring.length];
+        pos.push(cx, apexY, cz, ax, h, az, bx, h, bz);
+      }
+      const pg = new THREE.BufferGeometry();
+      pg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      pg.computeVertexNormals();
+      const pm = new THREE.MeshStandardMaterial({
+        color: b.roofColor ?? '#7d838b', roughness: 1, side: THREE.DoubleSide,
+      });
+      const pyramid = new THREE.Mesh(pg, pm);
+      pyramid.castShadow = pyramid.receiveShadow = true;
+      scene.add(pyramid);
+    }
     b.top = h;
     return;
   }

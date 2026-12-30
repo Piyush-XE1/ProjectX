@@ -40,3 +40,6 @@ export const OSM_ROOF_COLOURS = {
   'mess': 'blanchedalmond', 'mech': 'blanchedalmond', 'mech-canteen': undefined,
   'girls-3': 'blanchedalmond', 'boys-3': 'blanchedalmond', 'cs-it': 'blanchedalmond',
 };
+
+// Roof shapes from OSM tags (roof:shape). Only pyramidal roofs are modelled.
+export const OSM_ROOF_SHAPES = { faith: 'pyramidal' };
