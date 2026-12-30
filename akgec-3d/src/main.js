@@ -68,6 +68,7 @@ sky.renderOrder = -1;
 scene.add(sky);
 const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.5, 2000);
 
+
 const HOME_POS = new THREE.Vector3(-330, 280, 360);
 const HOME_TARGET = new THREE.Vector3(0, 0, -20);
 camera.position.copy(HOME_POS);
@@ -1066,7 +1067,8 @@ function addAmphi(b) {
 // and a glass lantern at the top. Sits on the walls at height h.
 function addFaithRoof(b, h) {
   const g = new THREE.Group();
-  const grey = new THREE.MeshStandardMaterial({ color: '#8d9194', roughness: 0.85, side: THREE.DoubleSide });
+  const grey = new THREE.MeshStandardMaterial({ color: '#5f656b', roughness: 0.9, side: THREE.DoubleSide });
+  const brick = new THREE.MeshStandardMaterial({ color: '#a4502f', roughness: 0.85 });
   const white = new THREE.MeshStandardMaterial({ color: '#eef1f2', roughness: 0.6 });
   const glass = new THREE.MeshStandardMaterial({ color: '#7fb7d9', roughness: 0.2, metalness: 0.3 });
   const steel = new THREE.MeshStandardMaterial({ color: '#50565c', roughness: 0.5, metalness: 0.5 });
@@ -1091,6 +1093,15 @@ function addFaithRoof(b, h) {
   const ring = new THREE.Mesh(new THREE.TorusGeometry(2.8, 0.14, 6, 16), steel);
   ring.rotation.x = Math.PI / 2;
   ring.position.y = h + 6.5;
+  // brick piers under the eave, as in the photo (the red columns between the stone walls)
+  const pier = new THREE.BoxGeometry(0.9, 2.6, 0.9);
+  for (let i = 0; i < 8; i++) {
+    const a = (i + 0.5) * Math.PI / 4;
+    const p = new THREE.Mesh(pier, brick);
+    p.position.set(Math.sin(a) * 15.2, h + 1.3, Math.cos(a) * 15.2);
+    p.rotation.y = a;
+    g.add(p);
+  }
   g.add(roof, eave, lantern, cap, ring);
   g.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
   g.position.set(b.cx, 0, b.cz);
