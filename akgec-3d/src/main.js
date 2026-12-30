@@ -1191,37 +1191,44 @@ function colourGeo(geo, hex) {
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   return g;
 }
-function studentGeometry(shirt, skin, hair, pants) {
-  const parts = [
-    colourGeo(new THREE.CylinderGeometry(0.14, 0.13, 0.95, 8).translate(-0.2, 0.47, 0), pants),
-    colourGeo(new THREE.CylinderGeometry(0.14, 0.13, 0.95, 8).translate(0.2, 0.47, 0), pants),
-    colourGeo(new THREE.BoxGeometry(0.2, 0.12, 0.36).translate(-0.2, 0.06, 0.04), '#1d1d1f'),
-    colourGeo(new THREE.BoxGeometry(0.2, 0.12, 0.36).translate(0.2, 0.06, 0.04), '#1d1d1f'),
+// Body parts for one student. Limbs are built relative to their pivot (hip or shoulder)
+// so they can swing while walking; the torso, head and hair stay as one mesh.
+function studentParts(shirt, skin, hair, pants) {
+  const shoe = '#1d1d1f';
+  const leg = mergeGeometries([
+    colourGeo(new THREE.CylinderGeometry(0.14, 0.13, 0.95, 8).translate(0, -0.47, 0), pants),
+    colourGeo(new THREE.BoxGeometry(0.2, 0.12, 0.36).translate(0, -0.9, 0.04), shoe),
+  ]);
+  const arm = () => mergeGeometries([
+    colourGeo(new THREE.CylinderGeometry(0.1, 0.09, 0.9, 8).translate(0, -0.45, 0), shirt),
+    colourGeo(new THREE.SphereGeometry(0.09, 8, 6).translate(0, -0.95, 0), skin),
+  ]);
+  const body = mergeGeometries([
     colourGeo(new THREE.CylinderGeometry(0.4, 0.42, 0.42, 10).translate(0, 1.02, 0), pants),   // hips
     colourGeo(new THREE.CylinderGeometry(0.36, 0.42, 1.0, 10).translate(0, 1.6, 0), shirt),     // torso
-    colourGeo(new THREE.CylinderGeometry(0.1, 0.09, 0.9, 8).rotateZ(0.06).translate(-0.46, 1.4, 0), shirt),
-    colourGeo(new THREE.CylinderGeometry(0.1, 0.09, 0.9, 8).rotateZ(-0.06).translate(0.46, 1.4, 0), shirt),
-    colourGeo(new THREE.SphereGeometry(0.09, 8, 6).translate(-0.5, 0.92, 0), skin),              // hands
-    colourGeo(new THREE.SphereGeometry(0.09, 8, 6).translate(0.5, 0.92, 0), skin),
     colourGeo(new THREE.CylinderGeometry(0.12, 0.13, 0.22, 8).translate(0, 2.2, 0), skin),       // neck
     colourGeo(new THREE.SphereGeometry(0.27, 12, 9).scale(1, 1.12, 0.95).translate(0, 2.5, 0), skin),
     colourGeo(new THREE.SphereGeometry(0.29, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55).translate(0, 2.55, -0.02), hair),
-  ];
-  return mergeGeometries(parts);
+  ]);
+  return { body, leg, arm };
 }
 
 const walkers = [];
 const STUDENTS = 90;
 function makeStudent() {
   const g = new THREE.Group();
-  const geo = studentGeometry(
+  const p = studentParts(
     shirtColors[randInt(shirtColors.length)],
     skinTones[randInt(skinTones.length)],
     hairColors[randInt(hairColors.length)],
     pantsColours[randInt(pantsColours.length)]);
-  const mesh = new THREE.Mesh(geo, studentMat);
-  mesh.castShadow = true;
-  g.add(mesh);
+  const add = (geo, parent) => { const m = new THREE.Mesh(geo, studentMat); m.castShadow = true; parent.add(m); return m; };
+  const limb = (x, y) => { const pv = new THREE.Group(); pv.position.set(x, y, 0); g.add(pv); return pv; };
+  const legL = limb(-0.2, 0.94), legR = limb(0.2, 0.94);
+  const armL = limb(-0.44, 1.82), armR = limb(0.44, 1.82);
+  add(p.leg, legL); add(p.leg, legR); const armGeo = p.arm(); add(armGeo, armL); add(armGeo, armR);
+  add(p.body, g);
+  g.userData.limbs = { legL, legR, armL, armR };
   g.scale.setScalar(0.62);   // ~1.8 m tall: the student model was built about twice person size
   g.rotation.order = 'YXZ';
   scene.add(g);
@@ -1286,6 +1293,11 @@ function updateWalker(w, dt) {
   w.group.position.set(x + w.ox, Math.abs(step) * 0.05, z + w.oz);
   w.group.rotation.y = w.heading;
   w.group.rotation.z = step * 0.03;
+  // arms and legs swing in opposite pairs
+  const { legL, legR, armL, armR } = w.group.userData.limbs;
+  const swing = step * 0.5;
+  legL.rotation.x = swing; legR.rotation.x = -swing;
+  armL.rotation.x = -swing * 0.6; armR.rotation.x = swing * 0.6;
 }
 // students start spread out
 walkers.forEach((w) => { w.node = randInt(NODES.length); });
