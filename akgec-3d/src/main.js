@@ -1102,6 +1102,14 @@ settingsBtn.onclick = () => {
   panel.hidden = !panel.hidden;
   settingsBtn.classList.toggle('active', !panel.hidden);
 };
+// ambient occlusion toggle: the most expensive effect, so it can be turned off on slow machines
+const aoBtn = document.getElementById('btn-ao');
+aoBtn.onclick = () => {
+  const on = !aoPass.enabled;
+  aoPass.enabled = on;
+  aoBtn.textContent = on ? 'Ambient occlusion: on' : 'Ambient occlusion: off';
+  aoBtn.classList.toggle('active', on);
+};
 const fogBtn = document.getElementById('btn-fog');
 fogBtn.onclick = () => {
   const on = fogPass.uniforms.enabled.value < 0.5;
