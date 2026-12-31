@@ -969,7 +969,7 @@ function addConcreteFrame(b, floors, h) {
 }
 
 // Central Library entry on the Main Block, from the sideview photo: a projecting concrete canopy,
-// an arched dark doorway and steps. Placed on the outline edge that faces the spawn point (the gate side).
+// an arched dark doorway and steps. Placed on the front facade (the flagpole-lawn side).
 function addLibraryEntry(b, ring) {
   const cx = ring.reduce((t, p) => t + p[0], 0) / ring.length;
   const cz = ring.reduce((t, p) => t + p[1], 0) / ring.length;
@@ -981,7 +981,8 @@ function addLibraryEntry(b, ring) {
     let nx = -dz / L, nz = dx / L;
     const mx = (ax + bx) / 2, mz = (az + bz) / 2;
     if ((mx - cx) * nx + (mz - cz) * nz < 0) { nx = -nx; nz = -nz; }
-    const dot = nx * (SPAWN.x - mx) + nz * (SPAWN.z - mz);
+    // front: the facade facing the flagpole lawn, i.e. perpendicular to the line from the Amphitheatre to the Main Gate (photo 142349)
+    const dot = nx * -0.139 + nz * -0.991;
     if (dot > bestDot) { bestDot = dot; best = { mx, mz, nx, nz, dx, dz, L }; }
   }
   if (!best) return;
