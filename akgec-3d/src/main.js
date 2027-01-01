@@ -67,6 +67,9 @@ const sky = new THREE.Mesh(
 sky.renderOrder = -1;
 scene.add(sky);
 const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.5, 2000);
+
+
+
 const HOME_POS = new THREE.Vector3(-330, 280, 360);
 const HOME_TARGET = new THREE.Vector3(0, 0, -20);
 camera.position.copy(HOME_POS);
@@ -858,6 +861,181 @@ function addRoofDetails(b, top) {
   scene.add(inst);
 }
 
+// photo walls: one photo spans the whole facade (u across the footprint, v up the height),
+// instead of the default world-unit UVs that repeat the photo every metre
+function remapFacadeUV(geo) {
+  const P = geo.attributes.position, U = geo.attributes.uv;
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (let i = 0; i < P.count; i++) {
+    x0 = Math.min(x0, P.getX(i)); x1 = Math.max(x1, P.getX(i));
+    z0 = Math.min(z0, P.getZ(i)); z1 = Math.max(z1, P.getZ(i));
+    y0 = Math.min(y0, P.getY(i)); y1 = Math.max(y1, P.getY(i));
+  }
+  const sx = (x1 - x0) + (z1 - z0) || 1, sy = (y1 - y0) || 1;
+  for (let i = 0; i < P.count; i++) {
+    U.setXY(i, ((P.getX(i) - x0) + (P.getZ(i) - z0)) / sx, (P.getY(i) - y0) / sy);
+  }
+  U.needsUpdate = true;
+}
+
+// CS-IT style facade, from its photo: a cream string band and a row of balconies with black
+// railings at each floor line, along every edge of the outline. Merged into one mesh.
+function addStackedBalconies(b, floors, h) {
+  const ring = footprintPolygon(b);
+  const cx = ring.reduce((t, p) => t + p[0], 0) / ring.length;
+  const cz = ring.reduce((t, p) => t + p[1], 0) / ring.length;
+  const slabs = [], rails = [], bands = [];
+  const boxAt = (w, hh, d, x, y, z, ang) => {
+    const g = new THREE.BoxGeometry(w, hh, d);
+    g.rotateY(ang);
+    g.translate(x, y, z);
+    return g;
+  };
+  for (let i = 0; i < ring.length; i++) {
+    const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % ring.length];
+    const dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz);
+    if (L < 2) continue;
+    // outward normal: the perpendicular that points away from the centroid
+    let nx = -dz / L, nz = dx / L;
+    const mx = (ax + bx) / 2, mz = (az + bz) / 2;
+    if ((mx - cx) * nx + (mz - cz) * nz < 0) { nx = -nx; nz = -nz; }
+    const ang = Math.atan2(-dz, dx);
+    // string band at every floor line, running the full edge
+    for (let f = 1; f < floors; f++) {
+      bands.push(boxAt(L, 0.45, 0.5, mx + nx * 0.25, f * 3.6, mz + nz * 0.25, ang));
+    }
+    // balconies: one bay per 4 m, at each floor line above the ground floor
+    const bays = Math.max(1, Math.floor(L / 4));
+    for (let k = 0; k < bays; k++) {
+      const t = (k + 0.5) / bays;
+      const px = ax + dx * t, pz = az + dz * t;
+      const bw = (L / bays) * 0.8;
+      for (let f = 1; f < floors; f++) {
+        slabs.push(boxAt(bw, 0.25, 1.4, px + nx * 0.7, f * 3.6, pz + nz * 0.7, ang));
+        rails.push(boxAt(bw, 0.9, 0.06, px + nx * 1.35, f * 3.6 + 0.6, pz + nz * 1.35, ang));
+      }
+    }
+  }
+  const cream = new THREE.MeshStandardMaterial({ color: '#e6dcc6', roughness: 0.7 });
+  const iron = new THREE.MeshStandardMaterial({ color: '#1f2226', roughness: 0.6, metalness: 0.4 });
+  const add = (geos, mat) => {
+    if (!geos.length) return;
+    const m = new THREE.Mesh(mergeGeometries(geos), mat);
+    m.castShadow = m.receiveShadow = true;
+    scene.add(m);
+  };
+  add(bands, cream);
+  add(slabs, cream);
+  add(rails, iron);
+}
+
+// Main Block (Administration) facade, from its photo: a grey concrete frame with floor bands
+// and vertical piers along every edge of the outline. Merged into one mesh.
+function addConcreteFrame(b, floors, h) {
+  const ring = footprintPolygon(b);
+  const cx = ring.reduce((t, p) => t + p[0], 0) / ring.length;
+  const cz = ring.reduce((t, p) => t + p[1], 0) / ring.length;
+  const bands = [], piers = [];
+  const boxAt = (w, hh, d, x, y, z, ang) => {
+    const g = new THREE.BoxGeometry(w, hh, d);
+    g.rotateY(ang);
+    g.translate(x, y, z);
+    return g;
+  };
+  for (let i = 0; i < ring.length; i++) {
+    const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % ring.length];
+    const dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz);
+    if (L < 2) continue;
+    let nx = -dz / L, nz = dx / L;
+    const mx = (ax + bx) / 2, mz = (az + bz) / 2;
+    if ((mx - cx) * nx + (mz - cz) * nz < 0) { nx = -nx; nz = -nz; }
+    const ang = Math.atan2(-dz, dx);
+    for (let f = 1; f <= floors; f++) {
+      bands.push(boxAt(L, 0.35, 0.6, mx + nx * 0.2, f * (h / floors), mz + nz * 0.2, ang));
+    }
+    const n = Math.max(1, Math.floor(L / 5));
+    for (let k = 0; k < n; k++) {
+      const t = (k + 0.5) / n;
+      piers.push(boxAt(0.6, h, 0.7, ax + dx * t + nx * 0.35, h / 2, az + dz * t + nz * 0.35, ang));
+    }
+  }
+  const concrete = new THREE.MeshStandardMaterial({ color: '#8e9091', roughness: 0.9 });
+  for (const geos of [bands, piers]) {
+    if (!geos.length) continue;
+    const m = new THREE.Mesh(mergeGeometries(geos), concrete);
+    m.castShadow = m.receiveShadow = true;
+    scene.add(m);
+  }
+}
+
+// Central Library entry on the Main Block, from the sideview photo: a projecting concrete canopy,
+// an arched dark doorway and steps. Placed on the front facade (the flagpole-lawn side).
+function addLibraryEntry(b, ring) {
+  const cx = ring.reduce((t, p) => t + p[0], 0) / ring.length;
+  const cz = ring.reduce((t, p) => t + p[1], 0) / ring.length;
+  let best = null, bestDot = -Infinity;
+  for (let i = 0; i < ring.length; i++) {
+    const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % ring.length];
+    const dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz);
+    if (L < 6) continue;
+    let nx = -dz / L, nz = dx / L;
+    const mx = (ax + bx) / 2, mz = (az + bz) / 2;
+    if ((mx - cx) * nx + (mz - cz) * nz < 0) { nx = -nx; nz = -nz; }
+    // front: the facade facing the flagpole lawn, i.e. perpendicular to the line from the Amphitheatre to the Main Gate (photo 142349)
+    const dot = nx * -0.139 + nz * -0.991;
+    if (dot > bestDot) { bestDot = dot; best = { mx, mz, nx, nz, dx, dz, L }; }
+  }
+  if (!best) return;
+  const { mx, mz, nx, nz, dx, dz, L } = best;
+  const ang = Math.atan2(-dz, dx);
+  const concrete = new THREE.MeshStandardMaterial({ color: '#8e9091', roughness: 0.9 });
+  const dark = new THREE.MeshStandardMaterial({ color: '#2a2622', roughness: 0.6 });
+  const brick = new THREE.MeshStandardMaterial({ color: '#8a3d2b', roughness: 0.85 });
+  const place = (geo, x, y, z, mat) => {
+    geo.rotateY(ang);
+    geo.translate(x, y, z);
+    const m = new THREE.Mesh(geo, mat);
+    m.castShadow = m.receiveShadow = true;
+    scene.add(m);
+  };
+  // canopy: a slab over the entry, 3 m out from the facade
+  place(new THREE.BoxGeometry(7, 0.4, 3), mx + nx * 1.5, 3.6, mz + nz * 1.5, concrete);
+  // brick surround with a dark arched doorway (a box and a half-cylinder top)
+  place(new THREE.BoxGeometry(4.2, 3.2, 0.5), mx + nx * 0.25, 1.6, mz + nz * 0.25, brick);
+  place(new THREE.BoxGeometry(2.6, 2.4, 0.3), mx + nx * 0.5, 1.2, mz + nz * 0.5, dark);
+  const arch = new THREE.CylinderGeometry(1.3, 1.3, 0.3, 12, 1, false, 0, Math.PI).rotateX(Math.PI / 2);
+  place(arch, mx + nx * 0.5, 2.4, mz + nz * 0.5, dark);
+  // steps up to the entry
+  for (let k = 0; k < 3; k++) {
+    place(new THREE.BoxGeometry(4.2, 0.2, 0.6), mx + nx * (1.2 + 0.6 * k), 0.1 + 0.2 * k, mz + nz * (1.2 + 0.6 * k), concrete);
+  }
+}
+
+// Civil Lawn, from its photo: a brick footpath across the lawn and benches beside it
+function addCivilLawnDetail(b) {
+  const { cx, cz, w, d } = b;
+  pavedArea(cx, cz, w * 0.9, 3, 0.07);
+  const bench = new THREE.MeshStandardMaterial({ color: '#3b4a5c', roughness: 0.6, metalness: 0.2 });
+  const seat = new THREE.MeshStandardMaterial({ color: '#8a7a64', roughness: 0.8 });
+  for (const sx of [-0.3, 0.3]) {
+    for (const sz of [-1, 1]) {
+      const g = new THREE.Group();
+      const top = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.08, 0.6), seat);
+      top.position.y = 0.45;
+      const back = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.5, 0.06), bench);
+      back.position.set(0, 0.75, -0.3);
+      const legA = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.45, 0.5), bench);
+      legA.position.set(-0.9, 0.22, 0);
+      const legB = legA.clone();
+      legB.position.x = 0.9;
+      g.add(top, back, legA, legB);
+      g.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+      g.position.set(cx + sx * w, 0, cz + sz * 4);
+      scene.add(g);
+    }
+  }
+}
+
 function addBuilding(b) {
   const floors = b.floors ?? Math.max(1, Math.round((b.h ?? 10) / 3.6));
   const h = b.h ?? floors * 3.6;
@@ -872,7 +1050,11 @@ function addBuilding(b) {
     if (!b.photo) for (const t of [wallM.map, wallM.emissiveMap]) t.repeat.set(1 / 4, floors / h);
     const outline = new THREE.Shape(footprintPolygon(b).map(([x, z]) => new THREE.Vector2(x, -z)));
     const geo = new THREE.ExtrudeGeometry(outline, { depth: h, bevelEnabled: false }).rotateX(-Math.PI / 2);
+    if (b.photo) remapFacadeUV(geo);
     const mesh = new THREE.Mesh(geo, [roofM, wallM]);   // groups: 0 = roof, 1 = walls
+    if (b.photo === 'cs') addStackedBalconies(b, floors, h);
+    if (b.photo === 'admin') addConcreteFrame(b, floors, h);
+    if (b.photo === 'admin') addLibraryEntry(b, footprintPolygon(b));
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.userData.building = b;
     scene.add(mesh);
@@ -935,9 +1117,49 @@ function addArc(b) {
   const geo = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false, curveSegments: n }).rotateX(-Math.PI / 2);
   const wall = b.photo ? photoWall(b.photo) : facadeMaterial(tex, 1, h, floors);
   if (!b.photo) for (const t of [wall.map, wall.emissiveMap]) t.repeat.set(1 / 4, floors / h);   // one storey per tile
+  if (b.photo) remapFacadeUV(geo);
   const roof = new THREE.MeshStandardMaterial({ color: b.roofColor ?? '#7d838b', roughness: 1 });
   // ExtrudeGeometry groups: 0 = caps (roof), 1 = sides (facade)
   const mesh = new THREE.Mesh(geo, [roof, wall]);
+  // cream floor bands that project past the facade, as in the photo: one at each floor line and on the roof edge
+  const cream = new THREE.MeshStandardMaterial({ color: '#e6dcc6', roughness: 0.7 });
+  for (let f = 1; f <= floors; f++) {
+    const band = new THREE.Shape();
+    const Ro = R + 0.9, ri = r - 0.2, n2 = 48;
+    for (let i = 0; i <= n2; i++) { const a = (Math.PI * i) / n2; i ? band.lineTo(Ro * Math.cos(a), Ro * Math.sin(a)) : band.moveTo(Ro * Math.cos(a), Ro * Math.sin(a)); }
+    for (let i = n2; i >= 0; i--) { const a = (Math.PI * i) / n2; band.lineTo(ri * Math.cos(a), ri * Math.sin(a)); }
+    const bg = new THREE.ExtrudeGeometry(band, { depth: 0.35, bevelEnabled: false, curveSegments: n2 }).rotateX(-Math.PI / 2).translate(0, f * 3.6 - 0.2, 0);
+    const bm = new THREE.Mesh(bg, cream);
+    bm.castShadow = bm.receiveShadow = true;
+    mesh.add(bm);
+  }
+  // white balcony rails on the outer edge of each floor band, and a brick stair tower
+  const brick = new THREE.MeshStandardMaterial({ color: '#a4502f', roughness: 0.85 });
+  const rail = new THREE.MeshStandardMaterial({ color: '#f2efe8', roughness: 0.5 });
+  for (let f = 1; f <= floors; f++) {
+    const Ro = R + 0.9, ri = Ro - 0.12, n3 = 48;
+    const rs = new THREE.Shape();
+    for (let i = 0; i <= n3; i++) { const a = (Math.PI * i) / n3; i ? rs.lineTo(Ro * Math.cos(a), Ro * Math.sin(a)) : rs.moveTo(Ro * Math.cos(a), Ro * Math.sin(a)); }
+    for (let i = n3; i >= 0; i--) { const a = (Math.PI * i) / n3; rs.lineTo(ri * Math.cos(a), ri * Math.sin(a)); }
+    const rg = new THREE.ExtrudeGeometry(rs, { depth: 0.95, bevelEnabled: false, curveSegments: n3 }).rotateX(-Math.PI / 2).translate(0, f * 3.6 + 0.35, 0);
+    mesh.add(new THREE.Mesh(rg, rail));
+  }
+  const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.7, h + 1.8, 14), brick);
+  const ta = Math.PI * 0.14;
+  tower.position.set(b.cx - (R + 0.2) * Math.cos(ta), (h + 1.8) / 2, b.cz + (R + 0.2) * Math.sin(ta));
+  tower.castShadow = true;
+  scene.add(tower);
+  // brick base piers with cream caps, under the outer edge
+  for (let i = 0; i < 9; i++) {
+    const a = (Math.PI * (i + 0.5)) / 9;
+    const px = b.cx - (R + 0.7) * Math.cos(a), pz = b.cz + (R + 0.7) * Math.sin(a);
+    const pier = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.8, 1.1), brick);
+    pier.position.set(px, 0.9, pz);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.25, 1.3), cream);
+    cap.position.set(px, 1.92, pz);
+    pier.castShadow = cap.castShadow = true;
+    scene.add(pier, cap);
+  }
   mesh.position.set(b.cx, 0, b.cz);
   mesh.rotation.y = Math.PI;             // open side faces the plaza
   const colMat = new THREE.MeshStandardMaterial({ color: '#e0d6c2', roughness: 0.7 });
@@ -1003,10 +1225,129 @@ function addAmphi(b) {
   const stage = box(10, 0.4, 5, '#9e9383');
   stage.position.set(0, AMPHI_FLOOR + 0.2, 0);
   group.add(stage);
+  // steel truss roof over the stage, as in the photo: arched ribs across the stage, joined by
+  // longitudinal purlins, on steel columns at the base of each rib
+  const steel = new THREE.MeshStandardMaterial({ color: '#4a5058', metalness: 0.6, roughness: 0.45 });
+  const RIB_R = 12.5, RIB_HALF = 11, RIB_TOP = 6.6;          // arch: 22 m span, about 6.6 m high
+  const alpha = Math.asin(RIB_HALF / RIB_R), yc = -(RIB_R - RIB_TOP);
+  const ribZ = [-7.5, -5, -2.5, 0, 2.5, 5, 7.5];
+  const ribPts = (t0, t1) => {
+    const pts = [];
+    for (let i = 0; i <= 28; i++) {
+      const t = t0 + ((t1 - t0) * i) / 28;
+      pts.push(new THREE.Vector3(RIB_R * Math.sin(t), yc + RIB_R * Math.cos(t), 0));
+    }
+    return pts;
+  };
+  const base = AMPHI_FLOOR + 0.6;                           // rib feet stand 0.6 m above the arena floor
+  for (const z of ribZ) {
+    const rib = new THREE.Mesh(
+      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ribPts(-alpha, alpha)), 40, 0.13, 6, false), steel);
+    rib.position.set(0, base, z);
+    rib.castShadow = true;
+    group.add(rib);
+    for (const sx of [-1, 1]) {
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.6, 8), steel);
+      col.position.set(sx * RIB_HALF, AMPHI_FLOOR + 0.3, z);
+      col.castShadow = true;
+      group.add(col);
+    }
+  }
+  // purlins: lines along the stage between the ribs, at the rib height for each x
+  for (const x of [-8, -4, 0, 4, 8]) {
+    const y = base + yc + Math.sqrt(RIB_R * RIB_R - x * x);
+    const purlin = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 16), steel);
+    purlin.position.set(x, y, 0);
+    purlin.castShadow = true;
+    group.add(purlin);
+  }
   group.position.set(b.cx, 0, b.cz);
   group.traverse((o) => { if (o.isMesh) { o.userData.building = b; pick.push(o); } });
   scene.add(group);
   b.top = 3;
+}
+
+// Faith Centre roof, from its photo: a grey conical roof on eight sides, a white eave ring
+// and a glass lantern at the top. Sits on the walls at height h.
+function addFaithRoof(b, h) {
+  // forecourt: stone and white paving around the pavilion, with fountain basins, benches and hedges as in the photo
+  const forecourt = new THREE.Mesh(
+    new THREE.PlaneGeometry(36, 36).rotateX(-Math.PI / 2),
+    new THREE.MeshStandardMaterial({ color: '#d9d1bd', roughness: 0.9 }));
+  forecourt.position.set(b.cx, 0.06, b.cz);
+  forecourt.receiveShadow = true;
+  scene.add(forecourt);
+  const stone = new THREE.MeshStandardMaterial({ color: '#c9c3b5', roughness: 0.85 });
+  const hedgeM = new THREE.MeshStandardMaterial({ color: '#3f7a35', roughness: 0.95 });
+  const waterM = new THREE.MeshStandardMaterial({ color: '#6fb3d6', roughness: 0.1, metalness: 0.2 });
+  const fc = new THREE.Group();
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const basin = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.3, 0.5, 16), stone);
+      basin.position.set(sx * 22, 0.25, sz * 9);
+      const water = new THREE.Mesh(new THREE.CircleGeometry(1.9, 16).rotateX(-Math.PI / 2), waterM);
+      water.position.set(sx * 22, 0.52, sz * 9);
+      fc.add(basin, water);
+    }
+    for (const z of [-12, 12]) {
+      const bench = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.45, 0.6), stone);
+      bench.position.set(sx * 9, 0.23, z);
+      fc.add(bench);
+    }
+    const hedge = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.9, 16), hedgeM);
+    hedge.position.set(sx * 27, 0.45, 0);
+    fc.add(hedge);
+  }
+  fc.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+  fc.position.set(b.cx, 0, b.cz);
+  scene.add(fc);
+  const g = new THREE.Group();
+  const grey = new THREE.MeshStandardMaterial({ color: '#5f656b', roughness: 0.9, side: THREE.DoubleSide });
+  const brick = new THREE.MeshStandardMaterial({ color: '#a4502f', roughness: 0.85 });
+  const white = new THREE.MeshStandardMaterial({ color: '#eef1f2', roughness: 0.6 });
+  const glass = new THREE.MeshStandardMaterial({ color: '#7fb7d9', roughness: 0.2, metalness: 0.3 });
+  const steel = new THREE.MeshStandardMaterial({ color: '#50565c', roughness: 0.5, metalness: 0.5 });
+  // grey roof: a surface of revolution, wide at the eave and rising to the lantern, as in the photo
+  const prof = [];
+  for (let i = 0; i <= 12; i++) {
+    const t = i / 12;
+    prof.push(new THREE.Vector2(2.6 + 14.4 * Math.pow(1 - t, 1.25), h + 7 * t));
+  }
+  const roof = new THREE.Mesh(new THREE.LatheGeometry(prof, 8), grey);
+  roof.rotation.y = Math.PI / 8;
+  // white flat canopy ring under the eave, as in the photo
+  const eave = new THREE.Mesh(new THREE.CylinderGeometry(17.5, 17.5, 0.45, 8), white);
+  eave.position.y = h + 0.22;
+  eave.rotation.y = Math.PI / 8;
+  // lantern: glass drum with a steel cap and a steel ring at its base
+  const lantern = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3.0, 2.2, 8), glass);
+  lantern.position.y = h + 7.6;
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(3.4, 1.4, 8), steel);
+  cap.position.y = h + 9.3;
+  cap.rotation.y = Math.PI / 8;
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(2.8, 0.14, 6, 16), steel);
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = h + 6.5;
+  // brick piers under the eave, as in the photo (the red columns between the stone walls)
+  const pier = new THREE.BoxGeometry(0.9, 2.6, 0.9);
+  for (let i = 0; i < 8; i++) {
+    const a = (i + 0.5) * Math.PI / 4;
+    const p = new THREE.Mesh(pier, brick);
+    p.position.set(Math.sin(a) * 15.2, h + 1.3, Math.cos(a) * 15.2);
+    p.rotation.y = a;
+    g.add(p);
+  }
+  // flat white canopy wings on both sides of the pavilion, as in the photo
+  for (const sx of [-1, 1]) {
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(12, 0.4, 4.2), white);
+    wing.position.set(sx * 21.5, h + 2.7, 0);
+    wing.castShadow = true;
+    g.add(wing);
+  }
+  g.add(roof, eave, lantern, cap, ring);
+  g.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+  g.position.set(b.cx, 0, b.cz);
+  scene.add(g);
 }
 
 // ---------------------------------------------------------------- build campus
@@ -1017,6 +1358,8 @@ for (const b of BUILDINGS) {
   else if (b.kind === 'amphi') addAmphi(b);
   else addZone(b);
   const top = (b.kind === 'building' || b.kind === 'arc') ? (b.h ?? b.floors * 3.6) : (b.kind === 'amphi' ? 4 : 0);
+  if (b.id === 'faith') addFaithRoof(b, top);
+  if (b.id === 'civil-lawn') addCivilLawnDetail(b);
   if (b.name) {
     const label = makeLabel(b.name);
     label.position.set(b.cx, top + 9, b.cz);
@@ -1591,7 +1934,15 @@ const fogSlider = document.getElementById('fog-density');
 fogSlider.oninput = () => { fogPass.uniforms.density.value = Number(fogSlider.value); };
 
 // boundary walls: girls' hostels, Faith Centre, and the whole campus, with openings
-buildBoundaryWalls({ BUILDINGS, ROADS, scene, solids });
+buildBoundaryWalls({
+  BUILDINGS, ROADS, scene, solids,
+  // Faith Centre walls use the stone-and-brick photo; the campus and girls' hostel walls use the brick photo
+  materials: [
+    new THREE.MeshStandardMaterial({ map: loadPhoto('bwall_main', '#9a6a55'), roughness: 0.9 }),
+    new THREE.MeshStandardMaterial({ map: loadPhoto('bwall_faith', '#8f8a80'), roughness: 0.9 }),
+    new THREE.MeshStandardMaterial({ map: loadPhoto('bwall_main', '#9a6a55'), roughness: 0.9 }),
+  ],
+});
 
 // sidebar list
 const TYPE_ORDER = ['Academic', 'Administration', 'Hostel', 'Food', 'Event', 'Facility', 'Staff', 'Sports', 'Plaza', 'Green space', 'Parking', 'Entrance'];
@@ -1788,17 +2139,21 @@ function makeHuman() {
   };
   const pivot = (x, y, z) => { const p = new THREE.Group(); p.position.set(x, y, z); return p; };
 
-  // legs: hip pivot -> thigh + shin + shoe
+  // legs: hip -> knee -> ankle -> shoe. Thigh 0.44 m, shin 0.41 m, ankle 0.07 m off the floor
+  const LEG_T = 0.44, LEG_S = 0.41;
   const makeLeg = (x) => {
     const hip = pivot(x, 0.92, 0);
-    hip.add(m(new THREE.CapsuleGeometry(0.075, 0.5, 4, 10), trousers, 0, -0.36, 0));
-    const knee = pivot(0, -0.72, 0);
-    knee.add(m(new THREE.CapsuleGeometry(0.065, 0.46, 4, 10), trousers, 0, -0.3, 0));
-    knee.add(m(new THREE.BoxGeometry(0.13, 0.08, 0.26), shoe, 0, -0.6, 0.05));
+    hip.add(m(new THREE.CapsuleGeometry(0.075, LEG_T - 0.15, 4, 10), trousers, 0, -LEG_T / 2, 0));
+    const knee = pivot(0, -LEG_T, 0);
+    knee.add(m(new THREE.CapsuleGeometry(0.065, LEG_S - 0.14, 4, 10), trousers, 0, -LEG_S / 2, 0));
+    const ankle = pivot(0, -LEG_S, 0);
+    ankle.add(m(new THREE.BoxGeometry(0.13, 0.08, 0.26), shoe, 0, -0.04, 0.05));
+    knee.add(ankle);
     hip.add(knee);
+    hip.userData = { knee, ankle };
     return hip;
   };
-  // arms: shoulder pivot -> upper arm + forearm + hand
+  // arms: shoulder pivot -> upper arm + elbow -> forearm + hand
   const makeArm = (x) => {
     const sh = pivot(x, 1.42, 0);
     sh.add(m(new THREE.CapsuleGeometry(0.055, 0.22, 4, 8), shirt, 0, -0.16, 0));
@@ -1806,6 +2161,7 @@ function makeHuman() {
     el.add(m(new THREE.CapsuleGeometry(0.045, 0.2, 4, 8), skin, 0, -0.14, 0));
     el.add(m(new THREE.SphereGeometry(0.052, 10, 8), skin, 0, -0.3, 0));
     sh.add(el);
+    sh.userData = { elbow: el };
     return sh;
   };
 
@@ -1836,7 +2192,7 @@ function makeHuman() {
   head.add(m(new THREE.BoxGeometry(0.06, 0.012, 0.01), dark, 0, -0.07, 0.115));
 
   g.add(legL, legR, pelvis, torso, neck, head, armL, armR);
-  g.userData = { legL, legR, armL, armR, head, torso };
+  g.userData = { legL, legR, armL, armR, head, torso, pelvis, neck };
   return g;
 }
 const playerModel = makeHuman();
@@ -1945,20 +2301,110 @@ function walkPlayer(dt) {
     diff = Math.atan2(Math.sin(diff), Math.cos(diff));
     playerModel.rotation.y += diff * (1 - Math.exp(-12 * dt));
   }
-  player.legPhase += dt * sp * 2.2;
-  const { legL, legR, armL, armR } = playerModel.userData;
-  const moving = sp > 0.1 ? 1 : 0;
-  const swing = Math.sin(player.legPhase) * (0.4 + 0.25 * Math.min(1, sp / RUN_SPEED)) * moving;
-  legL.rotation.x = swing;
-  legR.rotation.x = -swing;
-  armL.rotation.x = -swing * 0.7;
-  armR.rotation.x = swing * 0.7;
-  // small body bob and breathing so the figure never looks frozen
-  const bob = moving ? Math.abs(Math.sin(player.legPhase)) * 0.03 : 0;
-  playerModel.userData.torso.position.y = 1.34 + bob;
-  playerModel.userData.head.position.y = 1.76 + bob;
-  playerModel.userData.head.rotation.y = Math.sin(performance.now() * 0.0007) * 0.05;
+  animateHuman(dt, sp);
   playerModel.position.set(player.x, 0, player.z);
+}
+
+// ---------------------------------------------------------------- player gait
+// Feet are planted by two-bone IK: a foot stays still on the floor while its leg is in stance,
+// and only lifts in swing. Heel strikes first and the toe leaves last (heel-to-toe). The body
+// counter-rotates the shoulders against the hips, leans into turns, lags the head and torso
+// behind the body, and the arms swing from the shoulder with the follow-through lagging the legs.
+const LEG_T = 0.44, LEG_S = 0.41, ANKLE_H = 0.07, HIP_H = 0.92;
+const smooth01 = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+function solveLeg(fz, fy) {
+  // hip-local foot target (z forward, y up) -> forward angles of thigh and shin (0 = straight down)
+  const D0 = Math.hypot(fz, fy);
+  const D = Math.min(Math.max(D0, 0.05), (LEG_T + LEG_S) * 0.998);
+  const base = Math.atan2(fz, -fy);
+  const cosA = (LEG_T * LEG_T + D * D - LEG_S * LEG_S) / (2 * LEG_T * D);
+  const alpha = Math.acos(Math.max(-1, Math.min(1, cosA)));
+  const a = base + alpha;                        // thigh: knee forward
+  const kz = LEG_T * Math.sin(a), ky = -LEG_T * Math.cos(a);
+  const s = Math.atan2(fz - kz, -(fy - ky));     // shin: knee to foot
+  return { a, s };
+}
+// foot path for one leg at gait phase p (0..1): z forward from hip, lift, and foot pitch (toe down +)
+function footAt(p, S, lift) {
+  if (p < 0.6) {
+    const u = p / 0.6;
+    return { z: 0.3 * S - p * S, y: 0, pitch: -0.25 + 0.8 * smooth01(u) };
+  }
+  const u = (p - 0.6) / 0.4;
+  return { z: -0.3 * S + u * 0.6 * S, y: lift * Math.sin(Math.PI * u), pitch: 0.55 - 0.8 * smooth01(u) };
+}
+function animateHuman(dt, sp) {
+  const M = playerModel.userData;
+  const g = (M.gait ??= { cycle: 0, w: 0, run: 0, lean: 0, yawRate: 0, lastYaw: playerModel.rotation.y, torsoYaw: 0, torsoLean: 0, headYaw: 0 });
+  // blend between standing and walking/running so nothing snaps
+  g.w += (Math.min(1, sp / 0.5) - g.w) * (1 - Math.exp(-8 * dt));
+  g.run += (Math.min(1, Math.max(0, (sp - 2.6) / 1.4)) - g.run) * (1 - Math.exp(-5 * dt));
+  const S = 0.55 + 0.2 * sp;                     // stride length grows with speed
+  g.cycle += (sp / S) * dt;                      // gait cycles per second
+  const cyc = g.cycle;
+  const w = g.w;
+  // hips drop slightly as the stride widens so both feet can reach the floor
+  const SS = S * w + 0.15 * (1 - w);
+  const reach = (LEG_T + LEG_S) * 0.995;
+  const hipH = Math.min(HIP_H, ANKLE_H + Math.sqrt(Math.max(0.01, reach * reach - (0.3 * SS) ** 2)));
+  const dh = hipH - HIP_H;
+  const lift = 0.1 + 0.05 * Math.min(1, sp / 5);
+
+  // yaw rate and lean into turns (springy, so the torso and clothes lag)
+  let dy = playerModel.rotation.y - g.lastYaw;
+  dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+  g.lastYaw = playerModel.rotation.y;
+  const yawRate = dy / Math.max(dt, 1e-4);
+  g.yawRate += (yawRate - g.yawRate) * (1 - Math.exp(-10 * dt));
+  const leanTarget = Math.max(-0.16, Math.min(0.16, -g.yawRate * Math.min(sp, 4) * 0.03)) * w;
+  g.lean += (leanTarget - g.lean) * (1 - Math.exp(-6 * dt));
+
+  // legs: IK to the foot path, with heel-to-toe pitch
+  const legs = [[M.legL, 0], [M.legR, 0.5]];
+  for (const [hip, off] of legs) {
+    const p = (cyc + off) - Math.floor(cyc + off);
+    const f = footAt(p, SS, lift * w);
+    const restZ = 0, restY = 0;
+    const fz = restZ + (f.z - restZ) * w;
+    const fy = ANKLE_H - hipH + (restY + f.y * w);
+    const pitch = f.pitch * w;
+    const { a, s } = solveLeg(fz, fy);
+    hip.rotation.x = -a;
+    hip.userData.knee.rotation.x = a - s;
+    hip.userData.ankle.rotation.x = pitch + s;
+  }
+
+  // pelvis and shoulders: hips turn with the lead leg, shoulders counter-rotate
+  const sw = Math.sin(2 * Math.PI * cyc);
+  M.pelvis.rotation.y = sw * 0.07 * w;
+  M.pelvis.rotation.z = -sw * 0.025 * w;
+  g.torsoYaw += (-M.pelvis.rotation.y * 1.6 - g.torsoYaw) * (1 - Math.exp(-5 * dt));
+  M.torso.rotation.y = g.torsoYaw;
+  M.torso.rotation.z = g.lean;
+  M.torso.rotation.x = -0.14 * g.run;            // forward lean when running
+  M.pelvis.position.y = 1.0 + dh;
+  M.torso.position.y = 1.34 + dh;
+  M.neck.position.y = 1.6 + dh;
+
+  // head lags the torso (hair and collar follow behind)
+  g.headYaw += (-g.torsoYaw * 0.6 - g.headYaw) * (1 - Math.exp(-3 * dt));
+  const bob = Math.abs(sw) * 0.02 * w;
+  M.head.position.y = 1.76 + dh + bob;
+  M.head.rotation.y = g.headYaw + Math.sin(performance.now() * 0.0007) * 0.04 * (1 - w);
+  M.head.rotation.x = -M.torso.rotation.x * 0.5;
+
+  // arms: swing from the shoulder, the opposite leg, with a lag so the motion runs down the body
+  const lag = 0.06;
+  const armL = M.armL, armR = M.armR;
+  armL.position.y = 1.42 + dh; armR.position.y = 1.42 + dh;
+  armL.rotation.x = Math.sin(2 * Math.PI * (cyc + 0.5 - lag)) * 0.5 * w - 0.08 * g.run;
+  armR.rotation.x = Math.sin(2 * Math.PI * (cyc - lag)) * 0.5 * w - 0.08 * g.run;
+  armL.rotation.y = -g.torsoYaw * 0.6; armR.rotation.y = -g.torsoYaw * 0.6;
+  const elbow = -0.3 - 0.35 * g.run;
+  armL.userData.elbow.rotation.x = elbow * w + (-0.12) * (1 - w);
+  armR.userData.elbow.rotation.x = elbow * w + (-0.12) * (1 - w);
+  M.legL.position.y = M.legR.position.y = HIP_H + dh;
+  M.legL.position.x = -0.11; M.legR.position.x = 0.11;
 }
 
 // students step aside when you walk close, then return to their route

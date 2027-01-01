@@ -56,7 +56,7 @@ export const BLOCKS = [
   { id: 'back-block', name: 'Back Block (AKGEC)', b: [28.6760297,77.5007928,28.6764546,77.5013997], levels: 3, type: 'Academic' },
   { id: 'main-block', name: 'Main Block (AKGEC)', photo: 'admin', b: [28.6763903,77.5004949,28.6768817,77.5010548], levels: 3, type: 'Academic' },
   { id: 'mca', name: 'MCA Block (AKGEC)', b: [28.6766558,77.4997827,28.6769304,77.5000804], type: 'Academic' },
-  { id: 'faith', name: 'Faith Centre', b: [28.6774307,77.5018692,28.6776827,77.5021701], type: 'Facility' },
+  { id: 'faith', name: 'Faith Centre', photo: 'faith', b: [28.6774307,77.5018692,28.6776827,77.5021701], levels: 2, type: 'Facility' },
   { id: 'mess', name: 'Mess (AKGEC)', b: [28.6742214,77.5035516,28.6745589,77.5039352], type: 'Food' },
   { id: 'workshop', name: 'Workshop (AKGEC)', b: [28.6763325,77.5021104,28.6765102,77.5024471], type: 'Academic' },
   { id: 'mech', name: 'Mechanical Block (AKGEC)', photo: 'mech', b: [28.6762825,77.5015508,28.6770209,77.5021489], levels: 3, type: 'Academic' },
