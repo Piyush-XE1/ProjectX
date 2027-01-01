@@ -32,7 +32,7 @@
 
     <aside id="panel" hidden>
       <h1>AKGEC Campus</h1>
-      <p class="sub">Draft for survey approval &middot; stylised layout</p>
+      <p class="sub">Built from OpenStreetMap outlines and campus photos</p>
 
       <div class="controls">
         <button id="btn-tour" class="wide">Presentation tour</button>
@@ -49,7 +49,7 @@
       </div>
 
       <label class="slider">Fog density
-        <input id="fog-density" type="range" min="0" max="0.15" step="0.005" value="0.05" />
+        <input id="fog-density" type="range" min="0" max="0.15" step="0.005" value="0.012" />
       </label>
 
       <h2>Go to</h2>
@@ -63,23 +63,24 @@
 
     <section id="brief" hidden>
       <button id="brief-close" aria-label="Close">&times;</button>
-      <div class="info-type">Draft for survey approval</div>
+      <div class="info-type">Campus model</div>
       <h3>AKGEC campus: 3D model</h3>
-      <p>An interactive, stylised 3D model of the AKGEC campus. It shows the layout, road network, building blocks, parking and green spaces, and is intended to support planning and a proper on-ground survey.</p>
-      <h4>What is in the model now</h4>
+      <p>An interactive 3D model of the AKGEC campus. It shows the layout, road network, buildings, parking and green spaces.</p>
+      <h4>What the model is built from</h4>
       <ul>
-        <li>Building footprints and approximate heights, from public map data</li>
-        <li>Roads, walkways, parking, lawns and gates</li>
-        <li>Day and night views, a walk-through mode and a minimap</li>
+        <li>Building footprints, roads and paths from OpenStreetMap</li>
+        <li>Storey counts checked against campus photographs: Main Block 4, Back Block 4, Lecture Complex 3, CS-IT 8, Mechanical Block 3, hostels 5</li>
+        <li>Storey height 3.3 m (about 13.2 m for a four-storey block)</li>
+        <li>Main Gate, Lecture Complex, Amphitheatre, Faith Centre entrance and the boundary walls modelled from campus photos</li>
+        <li>Water tank: green steel drum on a 7.5 m steel staging</li>
       </ul>
-      <h4>Measurements requested</h4>
+      <h4>Sizes of the photographed structures</h4>
       <ul>
-        <li>Building heights, floor counts and roof types</li>
-        <li>Building footprints and entry points</li>
-        <li>Road and walkway widths, parking capacity</li>
-        <li>Lawn, paving and open-space areas</li>
+        <li>Main Gate: 44 m frontage on the campus wall, across a 13 m entrance road (satellite 063530 and 063536); 42 &times; 22 m arched steel space-frame canopy on four 11.6 m brick columns</li>
+        <li>Amphitheatre: 41 m round bowl next to the water tank (satellite 063547, 100 ft / 20 m scale bar), nine seating tiers, stage and backstage block under a steel shell</li>
+        <li>Campus wall: runs 8 m outside the outer buildings and meets the gate; 1.45 m brick base with stone coping and a 0.95 m iron fence on top</li>
       </ul>
-      <p class="note">Map data &copy; OpenStreetMap contributors (ODbL). All positions and sizes are estimates until surveyed.</p>
+      <p class="note">Map data &copy; OpenStreetMap contributors (ODbL). Positions and footprints follow OpenStreetMap. Floors, heights and the photographed structures follow the campus photos.</p>
     </section>
 
     <section id="info" hidden>
@@ -89,9 +90,9 @@
       <dl>
         <dt>Floors</dt><dd id="info-floors"></dd>
         <dt>Footprint</dt><dd id="info-size"></dd>
-        <dt>Survey</dt><dd>Estimated from OpenStreetMap. Not yet measured on site.</dd>
+        <dt>Source</dt><dd>Footprint from OpenStreetMap. Floors and details checked against campus photos.</dd>
       </dl>
-      <p class="note">Stylised model. Positions and sizes are illustrative.</p>
+      <p class="note">Positions follow OpenStreetMap. Storey counts and details follow campus photos.</p>
     </section>
 
     <div id="tour-caption" hidden></div>

@@ -10,8 +10,8 @@ const K_LON = 111320 * Math.cos((REF.lat * Math.PI) / 180); // metres per degree
 export const toX = (lon) => (lon - REF.lon) * K_LON;
 export const toZ = (lat) => -(lat - REF.lat) * K_LAT;
 
-// Floors used when OSM has no building:levels tag.
-const DEFAULT_FLOORS = { Academic: 4, Hostel: 5, Staff: 4, Food: 1, Facility: 2 };
+// Floors used when OSM has no building:levels tag (storey height 3.3 m, see FLOOR_H in main.js).
+const DEFAULT_FLOORS = { Academic: 3, Hostel: 5, Staff: 3, Food: 1, Facility: 2 };
 
 // Vehicle roads and walkways in world coordinates.
 export const ROADS = RAW_ROADS.map((r) => ({
@@ -60,17 +60,18 @@ export const BUILDINGS = [
       ...(poly ? { poly } : {}),
       ...(OSM_ROOF_COLOURS[blk.id] ? { roofColor: OSM_ROOF_COLOURS[blk.id] } : {}),
       ...(OSM_ROOF_SHAPES[blk.id] ? { roofShape: OSM_ROOF_SHAPES[blk.id] } : {}),
+      ...(blk.h ? { h: blk.h } : {}),   // explicit height when it is not a whole number of storeys
       floors: blk.levels ?? DEFAULT_FLOORS[blk.type] ?? 3,
     };
   }),
   ...POINTS.map((p) => ({
     id: p.id, name: p.name, kind: p.kind, type: 'Event',
-    cx: toX(p.lon), cz: toZ(p.lat), w: 36, d: 30,
+    cx: toX(p.lon), cz: toZ(p.lat), w: 42, d: 42,          // bowl 41 m across, from the satellite screenshots
   })),
   // main gate at the start of the road past the Library, TIFAC and the Main Block
   {
     id: 'gate', name: 'Main Gate', kind: 'gate', type: 'Entrance',
-    cx: toX(GATE_LATLON[1]), cz: toZ(GATE_LATLON[0]), w: 40, d: 20, h: 8, ax: GATE_AX, az: GATE_AZ,
+    cx: toX(GATE_LATLON[1]), cz: toZ(GATE_LATLON[0]), w: 44, d: 26, h: 12, ax: GATE_AX, az: GATE_AZ,
   },
 ];
 
