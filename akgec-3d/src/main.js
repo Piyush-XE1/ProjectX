@@ -399,6 +399,42 @@ function loadPhoto(name, fallbackColor, noise = null, normal = null, rough = nul
   t.userData.rough = rt;
   return t;
 }
+// tiling textures for walls: brick courses and rubble stone, sized for world-space UVs (see walls.js)
+function brickTileTexture() {
+  const t = canvasTexture(256, 256, (g) => {
+    g.fillStyle = '#8c7f72'; g.fillRect(0, 0, 256, 256);            // mortar
+    const bw = 64, bh = 32;
+    for (let row = 0, y = 0; y < 256; row++, y += bh) {
+      const off = row % 2 ? bw / 2 : 0;
+      for (let x = -off; x < 256; x += bw) {
+        g.fillStyle = choose(BRICKS);
+        g.fillRect(x + 2, y + 2, bw - 4, bh - 4);
+        g.fillStyle = 'rgba(255,255,255,0.08)'; g.fillRect(x + 2, y + 2, bw - 4, 2);
+      }
+    }
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+function stoneTileTexture() {
+  const t = canvasTexture(256, 256, (g) => {
+    g.fillStyle = '#7d776d'; g.fillRect(0, 0, 256, 256);            // mortar joints
+    const greys = ['#a59f93', '#8f8878', '#b7ae9b', '#6f6a60', '#9c9386'];
+    for (let y = 0; y < 256;) {
+      const h = 28 + Math.floor(Math.random() * 20);
+      let x = -Math.floor(Math.random() * 40);
+      while (x < 256) {
+        const w = 40 + Math.floor(Math.random() * 50);
+        g.fillStyle = choose(greys);
+        g.fillRect(x + 2, y + 2, w - 4, h - 4);
+        x += w;
+      }
+      y += h;
+    }
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
 const photoWall = (name) => new THREE.MeshStandardMaterial({ map: loadPhoto(name, '#a9583f'), roughness: 0.85 });
 // paving and lawn are drawn (brick pavers, mown grass); the photo crops for them are not shipped
 const paveBase = attachRough(attachNormal(paveTexture(), { strength: 3, invert: true }), { min: 0.7, max: 1, seed: 61 });
@@ -495,7 +531,7 @@ function signTexture(text, { w = 1024, h = 256, bg = '#d9cba6', fg = '#5b2d1e', 
 const groundMat = newSurface(cloneTex(lawnBase, 110, 110), 1, { color: '#dde3cc' });
 // the amphitheatre is sunk below the lawn, so the lawn has a hole there
 const AMPHI_R = 21.6;     // outer radius of the seating
-const AMPHI_FLOOR = -5.0; // arena floor, sunk below ground level
+const AMPHI_FLOOR = -3.6; // arena floor, sunk 3.6 m below the lawn
 {
   const amphiB = BUILDINGS.find((b) => b.kind === 'amphi');
   const shape = new THREE.Shape();
@@ -1341,7 +1377,7 @@ function addBuilding(b) {
     const roofM = roofMaterial(b.roofColor, 1 / 8, 1 / 8);
     const wallM = facadeMaterial(tex, 1, h, floors);
     // ExtrudeGeometry UVs: u runs along the outline, v runs up the extrusion depth (= height)
-    if (!b.photo) for (const t of [wallM.map, wallM.emissiveMap]) t.repeat.set(1 / 4, floors / h);
+    for (const t of [wallM.map, wallM.emissiveMap]) t.repeat.set(1 / 4, floors / h);
     const outline = new THREE.Shape(footprintPolygon(b).map(([x, z]) => new THREE.Vector2(x, -z)));
     if (b.id === 'mech') {
       // the OSM Mechanical Block outline includes the open amphitheatre courtyard: cut the bowl out of it
@@ -1349,7 +1385,6 @@ function addBuilding(b) {
       if (am) { const hole = new THREE.Path(); hole.absarc(am.cx, -am.cz, 24, 0, Math.PI * 2, true); outline.holes.push(hole); }
     }
     const geo = new THREE.ExtrudeGeometry(outline, { depth: h, bevelEnabled: false }).rotateX(-Math.PI / 2);
-    if (b.photo) remapFacadeUV(geo);
     const mesh = new THREE.Mesh(geo, [roofM, wallM]);   // groups: 0 = roof, 1 = walls
     if (b.photo === 'cs') addStackedBalconies(b, floors, h);
     if (b.photo === 'admin') addConcreteFrame(b, floors, h);
@@ -1454,6 +1489,26 @@ function addArc(b) {
   };
   for (let f = 1; f < floors; f++) for (const dy of [0.32, 0.72, 1.12]) addRail(rx + 0.9, rz + 0.9, f * FLOOR_H + dy);
   addRail(rx + 0.9, rz + 0.9, h + 0.82);
+
+  // ground-level brick colonnade under a curved cream walkway on the outer curve (photo 133623)
+  {
+    const PW = 2.6, WY = 1.0;                       // walkway projection and its height above the lawn
+    const ox = rx + 0.98 + PW, oz = rz + 0.98 + PW;
+    const walk = new THREE.Mesh(extrude(arcShape(ox, oz, rx + 0.98, rz + 0.98), 0.3, WY), cream);
+    walk.castShadow = walk.receiveShadow = true; G.add(walk);
+    // brick piers every ~4 m carry the walkway, each capped in cream
+    const pRx = ox - 0.45, pRz = oz - 0.45, pairs = Math.max(8, Math.round(aLen / 4));
+    for (let i = 0; i <= pairs; i++) {
+      const a = 0.04 * Math.PI + (0.92 * Math.PI * i) / pairs;
+      const px = pRx * Math.cos(a), pz = pRz * Math.sin(a);
+      const pier = new THREE.Mesh(new THREE.BoxGeometry(0.6, WY, 0.6), brick);
+      pier.position.set(px, WY / 2, pz); pier.rotation.y = -Math.atan2(pz / pRz, px / pRx); pier.castShadow = pier.receiveShadow = true; G.add(pier);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.14, 0.72), cream);
+      cap.position.set(px, WY + 0.07, pz); cap.rotation.y = pier.rotation.y; G.add(cap);
+    }
+    // white balustrade on the walkway's outer edge
+    for (const dy of [0.35, 0.9]) addRail(ox - 0.15, oz - 0.15, WY + dy);
+  }
 
   // brick end towers: tall cream corner fins, cream floor bands and stacked louvred windows
   for (const s of [-1, 1]) {
@@ -1582,7 +1637,7 @@ function addAmphi(b) {
   }
 
   // seating: nine tiers, split by two radial stairs at 0.28 pi and 0.72 pi
-  const TIERS = 9, INNER = 8.6, TREAD = 1.32, RISE = 0.52, BASE = 0.55;
+  const TIERS = 9, INNER = 8.6, TREAD = 1.32, RISE = 0.33, BASE = 0.3;   // top tier ends about 0.3 m below the lawn
   const a0 = -0.05 * Math.PI, a1 = 1.05 * Math.PI;
   const stairsAng = [0.28 * Math.PI, 0.72 * Math.PI];
   const tierTop = (i) => floorY + BASE + (i + 1) * RISE;
@@ -1610,8 +1665,8 @@ function addAmphi(b) {
   for (const aS of stairsAng) {
     for (let k = 0; k < TIERS; k++) {
       const r = INNER + (k + 0.5) * TREAD, top = tierTop(k);
-      const tread = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.18, TREAD), concrete);
-      tread.position.set(r * Math.cos(aS), top + 0.09, r * Math.sin(aS));
+      const tread = new THREE.Mesh(new THREE.BoxGeometry(1.0, top - floorY, TREAD), concrete);
+      tread.position.set(r * Math.cos(aS), (top + floorY) / 2, r * Math.sin(aS));
       tread.rotation.y = -(Math.PI / 2 + aS); tread.castShadow = tread.receiveShadow = true; G.add(tread);
     }
   }
@@ -1623,8 +1678,8 @@ function addAmphi(b) {
     for (const z of [-4.2, -6.4, -8.6]) add(new THREE.BoxGeometry(14, 0.03, 0.06).translate(0, floorY + 1.11, z), stoneDk);
   }
 
-  // backstage block, textured from a campus photo
-  add(new THREE.BoxGeometry(22, 8.2, 9).translate(0, 4.1, -20.5), brickM);
+  // backstage block: brick, like the campus buildings
+  add(new THREE.BoxGeometry(22, 8.2, 9).translate(0, 4.1, -20.5), facadeMaterial(facadeTextures(BRICK, 'brick'), 22, 8.2, 2));
   add(new THREE.BoxGeometry(22.6, 0.3, 9.6).translate(0, 8.3, -20.5), creamM);
 
   // curved cream veranda around the stage front, on stone-clad brick piers
@@ -2491,9 +2546,9 @@ buildBoundaryWalls({
   BUILDINGS, ROADS, scene, solids,
   // Faith Centre walls use the stone-and-brick photo; the campus and girls' hostel walls use the brick photo
   materials: [
-    new THREE.MeshStandardMaterial({ map: loadPhoto('bwall_main', '#9a6a55'), roughness: 0.9 }),
-    new THREE.MeshStandardMaterial({ map: loadPhoto('bwall_faith', '#8f8a80'), roughness: 0.9 }),
-    new THREE.MeshStandardMaterial({ map: loadPhoto('bwall_main', '#9a6a55'), roughness: 0.9 }),
+    new THREE.MeshStandardMaterial({ map: brickTileTexture(), roughness: 0.9 }),
+    new THREE.MeshStandardMaterial({ map: stoneTileTexture(), roughness: 0.9 }),
+    new THREE.MeshStandardMaterial({ map: brickTileTexture(), roughness: 0.9 }),
   ],
 });
 
