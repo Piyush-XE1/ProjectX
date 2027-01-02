@@ -34,7 +34,7 @@ function drawBase(g, { BUILDINGS, ROADS, trees }) {
   // ground with dry and grassy patches
   g.fillStyle = '#5d8a42';
   g.fillRect(0, 0, BASE_PX, BASE_PX);
-  for (let i = 0; i < 16000; i++) {
+  for (let i = 0; i < 9000; i++) {
     g.fillStyle = pick(GRASS);
     g.fillRect(rnd(0, BASE_PX), rnd(0, BASE_PX), rnd(2, 6), rnd(2, 6));
   }
@@ -131,17 +131,17 @@ function drawBase(g, { BUILDINGS, ROADS, trees }) {
         for (let i = 0; i < 6; i++) R(cx + rnd(-w / 2 + 3, w / 2 - 3), cz + rnd(-d / 2 + 3, d / 2 - 3), 1.8, 1.8, '#8c8c8c');
       }
     } else if (b.kind === 'arc') {
-      // semicircular lecture block, open towards the south (see addArc)
+      // semicircular lecture block, open towards the north (see addArc)
       const Ro = Math.min(w, d) / 2 - 1, Ri = Ro - 4, n = 48;
       g.beginPath();
       for (let i = 0; i <= n; i++) {
         const a = (Math.PI * i) / n;
-        const [u, v] = M(cx - Ro * Math.cos(a), cz + Ro * Math.sin(a));
+        const [u, v] = M(cx - Ro * Math.cos(a), cz - Ro * Math.sin(a));
         i ? g.lineTo(u, v) : g.moveTo(u, v);
       }
       for (let i = n; i >= 0; i--) {
         const a = (Math.PI * i) / n;
-        const [u, v] = M(cx - Ri * Math.cos(a), cz + Ri * Math.sin(a));
+        const [u, v] = M(cx - Ri * Math.cos(a), cz - Ri * Math.sin(a));
         g.lineTo(u, v);
       }
       g.closePath();
@@ -241,6 +241,11 @@ export function createMinimap(canvas, data) {
     ctx.save();
     ctx.translate(mx, my);
     ctx.rotate(angle + Math.PI / 2);
+    // pulsing ring around the player marker
+    const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.004);
+    ctx.beginPath(); ctx.arc(0, 0, (11 + pulse * 4) * U, 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(45,156,255,${0.5 - pulse * 0.3})`;
+    ctx.lineWidth = 1.5 * U; ctx.stroke();
     ctx.beginPath();
     ctx.moveTo(0, -10 * U); ctx.lineTo(-7 * U, 7 * U); ctx.lineTo(7 * U, 7 * U); ctx.closePath();
     ctx.fillStyle = '#2d9cff';

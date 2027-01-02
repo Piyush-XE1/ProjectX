@@ -1,0 +1,22 @@
+{
+  "admin": { "file": "admin.jpg", "label": "Main Block (Administration) facade", "source": "https://www.akgec.ac.in/wp-content/uploads/2019/05/adminstration.jpg" },
+  "amphi": { "file": "amphi.jpg", "label": "Amphitheatre facade/backstage block", "source": "campus photo" },
+  "bwall_faith": { "file": "bwall_faith.jpg", "label": "Boundary wall at Faith Centre", "source": "campus photo" },
+  "bwall_main": { "file": "bwall_main.jpg", "label": "Boundary wall at Main Block", "source": "campus photo" },
+  "computer": { "file": "computer.jpg", "label": "Workshop / Computer lab facade", "source": "https://www.akgec.ac.in/wp-content/uploads/2019/05/Computer.jpg" },
+  "cs": { "file": "cs.jpg", "label": "CS-IT Block facade", "source": "https://www.akgec.ac.in/wp-content/uploads/2019/05/CS.jpg" },
+  "en": { "file": "en.jpg", "label": "Back Block facade", "source": "https://www.akgec.ac.in/wp-content/uploads/2019/05/EN-2.jpg" },
+  "faith": { "file": "faith.jpg", "label": "Faith Centre facade", "source": "campus photo" },
+  "gate": { "file": "gate.jpg", "label": "Main Gate", "source": "campus photo" },
+  "hostel-boy": { "file": "hostel-boy.jpg", "label": "Boys Hostel facade", "source": "campus photo" },
+  "hostel-girl": { "file": "hostel-girl.jpg", "label": "Girls Hostel 1 facade", "source": "campus photo" },
+  "hostel-girl2": { "file": "hostel-girl2.jpg", "label": "Girls Hostel 2 facade", "source": "campus photo" },
+  "hostel-girl3": { "file": "hostel-girl3.jpg", "label": "Girls Hostel 3 facade", "source": "campus photo" },
+  "lecture": { "file": "lecture.jpg", "label": "Lecture Complex facade", "source": "https://www.akgec.ac.in/wp-content/uploads/2019/05/lecture.jpg" },
+  "lt": { "file": "lt.jpg", "label": "Lecture Theatre facade", "source": "campus photo" },
+  "me": { "file": "me.jpg", "label": "Mechanical Block facade", "source": "https://www.akgec.ac.in/wp-content/uploads/2019/05/ME.jpg" },
+  "mess": { "file": "mess.jpg", "label": "Mess facade", "source": "campus photo" },
+  "seminar": { "file": "seminar.jpg", "label": "Seminar hall facade", "source": "campus photo" },
+  "seminar-1": { "file": "seminar-1.jpg", "label": "Seminar hall 1 facade", "source": "https://www.akgec.ac.in/wp-content/uploads/2019/05/seminar-1.jpg" },
+  "tutorials": { "file": "tutorials.jpg", "label": "Tutorials block facade", "source": "https://www.akgec.ac.in/wp-content/uploads/2019/05/tutorials.jpg" }
+}
