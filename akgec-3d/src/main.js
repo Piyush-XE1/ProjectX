@@ -496,7 +496,7 @@ function signTexture(text, { w = 1024, h = 256, bg = '#d9cba6', fg = '#5b2d1e', 
 const groundMat = newSurface(cloneTex(lawnBase, 110, 110), 1, { color: '#dde3cc' });
 // the amphitheatre is sunk below the lawn, so the lawn has a hole there
 const AMPHI_R = 21.6;     // outer radius of the seating
-const AMPHI_FLOOR = -1.55; // arena floor, below ground level
+const AMPHI_FLOOR = -5.0; // arena floor, sunk below ground level
 {
   const amphiB = BUILDINGS.find((b) => b.kind === 'amphi');
   const shape = new THREE.Shape();
@@ -1340,7 +1340,7 @@ function addBuilding(b) {
   if (b.shape || b.poly) {
     // U / L / OSM footprints: extrude the outline (same materials as the box version)
     const roofM = roofMaterial(b.roofColor, 1 / 8, 1 / 8);
-    const wallM = b.photo ? photoWall(b.photo) : facadeMaterial(tex, 1, h, floors);
+    const wallM = facadeMaterial(tex, 1, h, floors);
     // ExtrudeGeometry UVs: u runs along the outline, v runs up the extrusion depth (= height)
     if (!b.photo) for (const t of [wallM.map, wallM.emissiveMap]) t.repeat.set(1 / 4, floors / h);
     const outline = new THREE.Shape(footprintPolygon(b).map(([x, z]) => new THREE.Vector2(x, -z)));
@@ -1385,7 +1385,7 @@ function addBuilding(b) {
   }
   const geo = new THREE.BoxGeometry(b.w, h, b.d);
   geo.translate(0, h / 2, 0);
-  const side = (len) => (b.photo ? photoWall(b.photo) : facadeMaterial(tex, len, h, floors));
+  const side = (len) => facadeMaterial(tex, len, h, floors);
   const roof = roofMaterial(b.roofColor, Math.max(1, b.w / 8), Math.max(1, b.d / 8));
   const mats = [side(b.d), side(b.d), roof, roof, side(b.w), side(b.w)];
   const mesh = new THREE.Mesh(geo, mats);
@@ -1611,8 +1611,8 @@ function addAmphi(b) {
   for (const aS of stairsAng) {
     for (let k = 0; k < TIERS; k++) {
       const r = INNER + (k + 0.5) * TREAD, top = tierTop(k);
-      const tread = new THREE.Mesh(new THREE.BoxGeometry(1.0, top - floorY, TREAD), concrete);
-      tread.position.set(r * Math.cos(aS), (top + floorY) / 2, r * Math.sin(aS));
+      const tread = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.18, TREAD), concrete);
+      tread.position.set(r * Math.cos(aS), top + 0.09, r * Math.sin(aS));
       tread.rotation.y = -(Math.PI / 2 + aS); tread.castShadow = tread.receiveShadow = true; G.add(tread);
     }
   }
@@ -1625,7 +1625,7 @@ function addAmphi(b) {
   }
 
   // backstage block, textured from a campus photo
-  add(new THREE.BoxGeometry(22, 8.2, 9).translate(0, 4.1, -20.5), photoWall('amphi'));
+  add(new THREE.BoxGeometry(22, 8.2, 9).translate(0, 4.1, -20.5), brickM);
   add(new THREE.BoxGeometry(22.6, 0.3, 9.6).translate(0, 8.3, -20.5), creamM);
 
   // curved cream veranda around the stage front, on stone-clad brick piers
