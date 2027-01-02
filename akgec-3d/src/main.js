@@ -1490,6 +1490,26 @@ function addArc(b) {
   for (let f = 1; f < floors; f++) for (const dy of [0.32, 0.72, 1.12]) addRail(rx + 0.9, rz + 0.9, f * FLOOR_H + dy);
   addRail(rx + 0.9, rz + 0.9, h + 0.82);
 
+  // ground-level brick colonnade under a curved cream walkway on the outer curve (photo 133623)
+  {
+    const PW = 2.6, WY = 1.0;                       // walkway projection and its height above the lawn
+    const ox = rx + 0.98 + PW, oz = rz + 0.98 + PW;
+    const walk = new THREE.Mesh(extrude(arcShape(ox, oz, rx + 0.98, rz + 0.98), 0.3, WY), cream);
+    walk.castShadow = walk.receiveShadow = true; G.add(walk);
+    // brick piers every ~4 m carry the walkway, each capped in cream
+    const pRx = ox - 0.45, pRz = oz - 0.45, pairs = Math.max(8, Math.round(aLen / 4));
+    for (let i = 0; i <= pairs; i++) {
+      const a = 0.04 * Math.PI + (0.92 * Math.PI * i) / pairs;
+      const px = pRx * Math.cos(a), pz = pRz * Math.sin(a);
+      const pier = new THREE.Mesh(new THREE.BoxGeometry(0.6, WY, 0.6), brick);
+      pier.position.set(px, WY / 2, pz); pier.rotation.y = -Math.atan2(pz / pRz, px / pRx); pier.castShadow = pier.receiveShadow = true; G.add(pier);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.14, 0.72), cream);
+      cap.position.set(px, WY + 0.07, pz); cap.rotation.y = pier.rotation.y; G.add(cap);
+    }
+    // white balustrade on the walkway's outer edge
+    for (const dy of [0.35, 0.9]) addRail(ox - 0.15, oz - 0.15, WY + dy);
+  }
+
   // brick end towers: tall cream corner fins, cream floor bands and stacked louvred windows
   for (const s of [-1, 1]) {
     const tx = s * (rx - 3.2), tz = 2.6, tw = 5.2, td = 11.0, th = h + 2.0;
