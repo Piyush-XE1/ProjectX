@@ -16,7 +16,6 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { SSAOPass } from 'three/examples/jsm/postprocessing/SSAOPass.js';
 import { OutlinePass } from 'three/examples/jsm/postprocessing/OutlinePass.js';
 
 // ---------------------------------------------------------------- renderer
@@ -3208,14 +3207,7 @@ const VolumetricFog = {
 };
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
-// SSAO: contact shadows in corners and crevices
-const ssaoPass = new SSAOPass(scene, camera, innerWidth, innerHeight);
-ssaoPass.kernelRadius = 0.6;
-ssaoPass.minDistance = 0.001;
-ssaoPass.maxDistance = 0.05;
-ssaoPass.output = 0; // 0 = combined
-ssaoPass.enabled = !reducedMotion;
-composer.addPass(ssaoPass);
+// no screen-space AO here: it blanked the frame. Contact shading is baked (see bakedContact).
 // outline around the selected building
 const outlinePass = new OutlinePass(new THREE.Vector2(innerWidth, innerHeight), scene, camera);
 outlinePass.edgeStrength = 3;
