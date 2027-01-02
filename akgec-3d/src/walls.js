@@ -318,7 +318,12 @@ export function buildBoundaryWalls({ BUILDINGS, ROADS, scene, solids, materials 
   partsByEnc.forEach((parts, i) => {
     if (!parts.length) return;
     const mat = materials[i] ?? new THREE.MeshStandardMaterial({ color: '#cfc5b2', roughness: 0.9 });
-    const wallMesh = new THREE.Mesh(mergeGeometries(parts), mat);
+    // world-space UVs: the brick or stone tile is 2.4 m wide and 1 m high on every wall, whatever its length
+    const wallGeo = mergeGeometries(parts);
+    const WU = wallGeo.attributes.uv, WP = wallGeo.attributes.position;
+    for (let k = 0; k < WU.count; k++) WU.setXY(k, (WP.getX(k) + WP.getZ(k)) / 2.4, WP.getY(k) / 1.0);
+    WU.needsUpdate = true;
+    const wallMesh = new THREE.Mesh(wallGeo, mat);
     wallMesh.castShadow = wallMesh.receiveShadow = true;
     scene.add(wallMesh);
     const pm = new THREE.Mesh(mergeGeometries(piersByEnc[i]), pierMats[i]);
