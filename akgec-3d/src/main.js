@@ -16,10 +16,13 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { SSAOPass } from 'three/examples/jsm/postprocessing/SSAOPass.js';
+import { OutlinePass } from 'three/examples/jsm/postprocessing/OutlinePass.js';
 
 // ---------------------------------------------------------------- renderer
 const app = document.getElementById('app');
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+const renderer = new THREE.WebGLRenderer({ antialias: true, stencil: false, powerPreference: 'high-performance' });
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));   // capped: the post-processing passes cost more at 2x
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
@@ -28,6 +31,9 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.94;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 app.appendChild(renderer.domElement);
+// recover from a lost WebGL context instead of freezing
+renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); console.warn('WebGL context lost; waiting for restore'); });
+renderer.domElement.addEventListener('webglcontextrestored', () => { console.info('WebGL context restored'); location.reload(); });
 
 const scene = new THREE.Scene();
 const DAY_SKY = new THREE.Color('#bfe3ff');
@@ -71,6 +77,10 @@ const sky = new THREE.Mesh(
         vec3 col = mix(horizon, top, pow(h, 0.55));
         float s = max(dot(d, normalize(sunDir)), 0.0);
         col += vec3(1.0, 0.92, 0.75) * (pow(s, 48.0) * 0.5 + pow(s, 6.0) * 0.12);
+        // soft sun halo around the disc
+        col += vec3(1.0, 0.85, 0.6) * pow(s, 2.2) * 0.06;
+        // horizon haze band
+        col += vec3(0.95, 0.85, 0.7) * smoothstep(0.0, 0.12, d.y) * smoothstep(0.22, 0.06, d.y) * 0.18;
         // soft cloud layer: fractal noise projected onto a flat plane above the campus
         vec2 cuv = d.xz / max(d.y, 0.06) * 0.5;
         float n = n2(cuv) * 0.5 + n2(cuv * 2.1 + 3.7) * 0.3 + n2(cuv * 4.3 + 9.1) * 0.2;
@@ -112,6 +122,39 @@ Object.assign(sun.shadow.camera, { left: -520, right: 520, top: 520, bottom: -52
 sun.shadow.camera.updateProjectionMatrix();
 sun.shadow.bias = -0.0005;
 scene.add(sun);
+// star field, visible at night
+const stars = new THREE.Points(
+  new THREE.BufferGeometry(),
+  new THREE.PointsMaterial({ color: '#ffffff', size: 1.2, transparent: true, opacity: 0, sizeAttenuation: false })
+);
+{
+  const N = 400;
+  const pos = new Float32Array(N * 3);
+  for (let i = 0; i < N; i++) {
+    const theta = Math.random() * Math.PI * 2;
+    const phi = Math.acos(2 * Math.random() - 1);
+    const r = 1800;
+    pos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+    pos[i * 3 + 1] = Math.abs(r * Math.cos(phi)) + 100;
+    pos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+  }
+  stars.geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+}
+scene.add(stars);
+
+// moon, visible at night
+const moon = new THREE.Mesh(
+  new THREE.SphereGeometry(8, 24, 16),
+  new THREE.MeshBasicMaterial({ color: '#f2ecd8', transparent: true, opacity: 0 })
+);
+moon.position.set(-400, 320, -200);
+scene.add(moon);
+const moonGlow = new THREE.Mesh(
+  new THREE.SphereGeometry(16, 24, 16),
+  new THREE.MeshBasicMaterial({ color: '#f2ecd8', transparent: true, opacity: 0.12, depthWrite: false })
+);
+moonGlow.position.copy(moon.position);
+scene.add(moonGlow);
 
 // ---------------------------------------------------------------- water caustics
 // Tileable light-network pattern (periodic sines only, so it repeats without seams). Drawn additively
@@ -518,6 +561,40 @@ for (const r of ROADS) for (let i = 0; i + 1 < r.pts.length; i++) {
     const m = new THREE.Mesh(mergeGeometries(joints[key]), mat);
     m.receiveShadow = true;
     scene.add(m);
+  }
+}
+// white centre line on vehicle roads, merged into one mesh
+{
+  const lineParts = [];
+  for (const r of ROADS) {
+    if (r.cls !== 'road') continue;
+    for (let i = 0; i + 1 < r.pts.length; i++) {
+      const a = r.pts[i], b = r.pts[i + 1];
+      const dx = b.x - a.x, dz = b.z - a.z;
+      const len = Math.hypot(dx, dz);
+      if (len < 0.5) continue;
+      const ang = -Math.atan2(dz, dx);
+      // dashed: 2 m paint, 2 m gap
+      const dashLen = 2.0, gap = 2.0, step = dashLen + gap;
+      for (let s = 0; s + dashLen <= len; s += step) {
+        const f0 = s / len, f1 = (s + dashLen) / len;
+        const x0 = a.x + dx * f0, z0 = a.z + dz * f0;
+        const x1 = a.x + dx * f1, z1 = a.z + dz * f1;
+        const g = new THREE.BoxGeometry(dashLen, 0.012, 0.12);
+        const m = new THREE.Matrix4().compose(
+          new THREE.Vector3((x0 + x1) / 2, 0.126, (z0 + z1) / 2),
+          new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ang),
+          new THREE.Vector3(1, 1, 1));
+        g.applyMatrix4(m);
+        lineParts.push(g.toNonIndexed());
+      }
+    }
+  }
+  if (lineParts.length) {
+    const lineMesh = new THREE.Mesh(mergeGeometries(lineParts),
+      new THREE.MeshStandardMaterial({ color: '#f4ecd6', roughness: 0.6, emissive: '#f4ecd6', emissiveIntensity: 0.05 }));
+    lineMesh.receiveShadow = true;
+    scene.add(lineMesh);
   }
 }
 // concrete kerbs along both edges of every vehicle road, merged into one mesh
@@ -1016,11 +1093,9 @@ function addZone(b) {
 }
 
 
-// ---- roof details (Level 3): solar panels (college booklet: on academic complexes and hostels),
-// and the water tank on the Water Tank block (OSM: storage_tank).
-const solarMat = new THREE.MeshStandardMaterial({ color: '#23406e', roughness: 0.35, metalness: 0.45 });
+// ---- roof details (Level 3): parapets on academic and hostel blocks, plus the water tank on the Water Tank block (OSM: storage_tank).
 const tankMat = new THREE.MeshStandardMaterial({ color: '#c9ced6', roughness: 0.6, metalness: 0.2 });
-const SOLAR_TYPES = new Set(['Academic', 'Hostel']);
+const PARAPET_TYPES = new Set(['Academic', 'Hostel']);
 
 // parapet: a low wall along the roof edge (visible on the campus photos), per outline edge
 const parapetMat = new THREE.MeshStandardMaterial({ color: '#cfc6b2', roughness: 0.9 });
@@ -1077,29 +1152,8 @@ function addRoofDetails(b, top) {
     scene.add(tankG);
     return;
   }
-  if (!SOLAR_TYPES.has(b.type)) return;
+  if (!PARAPET_TYPES.has(b.type)) return;
   addParapet(b, top);
-  // panel grid over the real footprint, keeping 2.5 m from the edge
-  const rects = footprintRects(b);
-  const inside = (x, z) => rects.some((r) => x > r.minX + 2.5 && x < r.maxX - 2.5 && z > r.minZ + 2.5 && z < r.maxZ - 2.5);
-  const spots = [];
-  const x0 = Math.min(...rects.map((r) => r.minX)), x1 = Math.max(...rects.map((r) => r.maxX));
-  const z0 = Math.min(...rects.map((r) => r.minZ)), z1 = Math.max(...rects.map((r) => r.maxZ));
-  for (let x = x0 + 2.5; x < x1 - 2.5; x += 2.4) {
-    for (let z = z0 + 2.5; z < z1 - 2.5; z += 2.0) {
-      if (inside(x, z)) spots.push([x, z]);
-    }
-  }
-  if (!spots.length) return;
-  const geo = new THREE.BoxGeometry(1.8, 0.08, 1.0);
-  const inst = new THREE.InstancedMesh(geo, solarMat, spots.length);
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.28, 0, 0));
-  spots.forEach(([x, z], i) => {
-    m.compose(new THREE.Vector3(x, top + 0.7, z), q, new THREE.Vector3(1, 1, 1));
-    inst.setMatrixAt(i, m);
-  });
-  inst.castShadow = true;
-  scene.add(inst);
 }
 
 // photo walls: one photo spans the whole facade (u across the footprint, v up the height),
@@ -1473,6 +1527,7 @@ function addArc(b) {
 
   G.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   body.userData.building = b;
+  G.rotation.y = Math.PI;   // concave (theatre) side faces north, where the path passes in front
   G.position.set(b.cx, 0, b.cz);
   scene.add(G);
   b.top = h;
@@ -1569,8 +1624,8 @@ function addAmphi(b) {
     for (const z of [-4.2, -6.4, -8.6]) add(new THREE.BoxGeometry(14, 0.03, 0.06).translate(0, floorY + 1.11, z), stoneDk);
   }
 
-  // backstage brick block
-  add(new THREE.BoxGeometry(22, 8.2, 9).translate(0, 4.1, -20.5), brickM);
+  // backstage block, textured from a campus photo
+  add(new THREE.BoxGeometry(22, 8.2, 9).translate(0, 4.1, -20.5), photoWall('amphi'));
   add(new THREE.BoxGeometry(22.6, 0.3, 9.6).translate(0, 8.3, -20.5), creamM);
 
   // curved cream veranda around the stage front, on stone-clad brick piers
@@ -1733,17 +1788,7 @@ function addFaithRoof(b, h) {
 // ---------------------------------------------------------------- build campus
 for (const b of BUILDINGS) {
   if (b.kind === 'building' || b.kind === 'arc') {
-    if (b.id === 'mech') {
-      // same courtyard cut as the mesh: the amphitheatre and its backstage stay walkable
-      const am = BUILDINGS.find((q) => q.kind === 'amphi'), step = 4;
-      for (const r of footprintRects(b)) {
-        for (let x = r.minX; x < r.maxX; x += step) for (let z = r.minZ; z < r.maxZ; z += step) {
-          const x1 = Math.min(x + step, r.maxX), z1 = Math.min(z + step, r.maxZ);
-          const nx = Math.min(Math.max(am.cx, x), x1), nz = Math.min(Math.max(am.cz, z), z1);
-          if (Math.hypot(nx - am.cx, nz - am.cz) > 23.5) solids.push({ minX: x, maxX: x1, minZ: z, maxZ: z1 });
-        }
-      }
-    } else solids.push(...footprintRects(b));
+    solids.push(...footprintRects(b));
   }
   if (b.kind === 'building') addBuilding(b);
   else if (b.kind === 'arc') addArc(b);
@@ -1752,6 +1797,8 @@ for (const b of BUILDINGS) {
   const top = (b.kind === 'building' || b.kind === 'arc') ? (b.h ?? b.floors * FLOOR_H) : (b.kind === 'amphi' ? 20 : b.kind === 'gate' ? 17 : 0);
   if (b.id === 'faith') addFaithRoof(b, top);
   if (b.id === 'civil-lawn') addCivilLawnDetail(b);
+
+
   if (b.name) {
     const label = makeLabel(b.name);
     label.position.set(b.cx, top + 9, b.cz);
@@ -1759,6 +1806,7 @@ for (const b of BUILDINGS) {
     b.labelSprite = label;
   }
 }
+
 
 // ---------------------------------------------------------------- trees
 // distance check against every road and footpath polyline (true if within width/2 + pad)
@@ -1816,6 +1864,23 @@ const trunkGeo = (() => {
 })();
 const canopyGeos = canopyBases.map((b) => canopyCluster(b));
 const canopyMat = withSSS(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), { color: '#8fd05a', strength: 0.35 });
+// wind sway on the canopy: a vertex displacement driven by a time uniform, so leaves rustle
+const WIND = { time: { value: 0 } };
+{
+  const prevBefore = canopyMat.onBeforeCompile;
+  const prevKey = canopyMat.customProgramCacheKey;
+  canopyMat.onBeforeCompile = (shader, renderer) => {
+    prevBefore?.(shader, renderer);
+    Object.assign(shader.uniforms, WIND);
+    if (!shader.vertexShader.includes('uniform float uWindTime')) {
+      shader.vertexShader = shader.vertexShader
+        .replace('void main() {', 'uniform float uWindTime;\nvoid main() {')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.x += sin(uWindTime * 1.6 + position.y * 0.4 + position.x * 0.25) * 0.18 * clamp(1.0 - (position.y + 4.0) / 12.0, 0.0, 1.0);\ntransformed.z += cos(uWindTime * 1.3 + position.z * 0.3 + position.x * 0.2) * 0.12 * clamp(1.0 - (position.y + 4.0) / 12.0, 0.0, 1.0);');
+    }
+  };
+  canopyMat.customProgramCacheKey = () => (prevKey ? prevKey.call(canopyMat) : '') + '|wind';
+  canopyMat.needsUpdate = true;
+}
 const treeSpecs = [];   // every tree, recorded here and turned into instanced meshes once all are placed
 function addTree(x, z) {
   const s = rand(0.9, 1.4);
@@ -1889,7 +1954,7 @@ const OSM_TREE_ROWS = [
     const hw = b.w / 2 + pad, hd = b.d / 2 + pad;
     return Math.abs(x - b.cx) < hw && Math.abs(z - b.cz) < hd;
   });
-  for (let i = 0; i < 12000 && shrubs.length < 1200; i++) {
+  for (let i = 0; i < 9000 && shrubs.length < 850; i++) {
     const x = rand(-370, 350), z = rand(-320, 280);
     if (nearRoad(x, z, 3) || inZone(x, z, 3)) continue;
     shrubs.push({ x, z, s: rand(0.6, 1.3), c: new THREE.Color().setHSL(rand(0.22, 0.3), rand(0.45, 0.6), rand(0.2, 0.36)) });
@@ -1898,7 +1963,23 @@ const OSM_TREE_ROWS = [
   const geo = mergeGeometries([
     [0, 0.3, 0, 0.9], [0.55, 0.1, 0.3, 0.6], [-0.5, 0.05, -0.25, 0.65],
   ].map(([x, y, z, r]) => new THREE.IcosahedronGeometry(r, 0).translate(x, y, z)));
-  const mat = withSSS(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1 }), { color: '#8fd06a', strength: 0.3 });
+  const mat = withSSS(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1 }), { color: '#8fd05a', strength: 0.3 });
+  // reuse the same wind uniform for shrub sway
+  {
+    const prevBefore = mat.onBeforeCompile;
+    const prevKey = mat.customProgramCacheKey;
+    mat.onBeforeCompile = (shader, renderer) => {
+      prevBefore?.(shader, renderer);
+      Object.assign(shader.uniforms, WIND);
+      if (!shader.vertexShader.includes('uniform float uWindTime')) {
+        shader.vertexShader = shader.vertexShader
+          .replace('void main() {', 'uniform float uWindTime;\nvoid main() {')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.x += sin(uWindTime * 2.0 + position.x * 0.6) * 0.06;\ntransformed.z += cos(uWindTime * 1.7 + position.z * 0.6) * 0.05;');
+      }
+    };
+    mat.customProgramCacheKey = () => (prevKey ? prevKey.call(mat) : '') + '|wind';
+    mat.needsUpdate = true;
+  }
   const inst = new THREE.InstancedMesh(geo, mat, shrubs.length);
   inst.castShadow = inst.receiveShadow = true;
   inst.frustumCulled = false;
@@ -1932,7 +2013,20 @@ const OSM_TREE_ROWS = [
           new THREE.MeshStandardMaterial({ color: '#d8d6cc', roughness: 0.4, emissive: '#ffd27a', emissiveIntensity: 0 })
         );
         bulb.position.set(x, 7.2, z);
-        scene.add(pole, bulb);
+        // soft glow sprite around the bulb
+        const glowTex = (() => {
+          const c = document.createElement('canvas'); c.width = c.height = 64;
+          const g = c.getContext('2d');
+          const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+          grd.addColorStop(0, 'rgba(255,210,122,0.9)');
+          grd.addColorStop(1, 'rgba(255,210,122,0)');
+          g.fillStyle = grd; g.fillRect(0, 0, 64, 64);
+          return new THREE.CanvasTexture(c);
+        })();
+        const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+        glow.position.set(x, 7.2, z);
+        glow.scale.set(6, 6, 1);
+        scene.add(pole, bulb, glow);
         lampBulbs.push(bulb.material);
       }
       travelled += len;
@@ -1986,6 +2080,12 @@ const shirtColors = ['#2d6cdf', '#e4572e', '#17a589', '#f5b041', '#8e44ad', '#ff
 const hairColors = ['#1e1410', '#2b1d12', '#4a3322', '#0f0c0a', '#6b4a2b'];
 const pantsColours = ['#2b3442', '#3d3a36', '#1f2a3a', '#4a4f5a', '#2a2a2e'];
 const studentMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
+const _faceMats = {
+  eyeWhite: new THREE.MeshStandardMaterial({ color: '#f2f2f2', roughness: 0.3 }),
+  eye: new THREE.MeshStandardMaterial({ color: '#1a1a1a', roughness: 0.4 }),
+  brow: new THREE.MeshStandardMaterial({ color: '#1e1410', roughness: 0.6 }),
+  skin: new THREE.MeshStandardMaterial({ color: '#d9a77c', roughness: 0.6 }),
+};
 function colourGeo(geo, hex) {
   const g = geo.toNonIndexed();
   const c = new THREE.Color(hex);
@@ -2021,9 +2121,10 @@ const walkers = [];
 const STUDENTS = 90;
 function makeStudent() {
   const g = new THREE.Group();
+  const skinColor = skinTones[randInt(skinTones.length)];
   const p = studentParts(
     shirtColors[randInt(shirtColors.length)],
-    skinTones[randInt(skinTones.length)],
+    skinColor,
     hairColors[randInt(hairColors.length)],
     pantsColours[randInt(pantsColours.length)]);
   const add = (geo, parent) => { const m = new THREE.Mesh(geo, studentMat); m.castShadow = true; parent.add(m); return m; };
@@ -2032,6 +2133,24 @@ function makeStudent() {
   const armL = limb(-0.44, 1.82), armR = limb(0.44, 1.82);
   add(p.leg, legL); add(p.leg, legR); const armGeo = p.arm(); add(armGeo, armL); add(armGeo, armR);
   add(p.body, g);
+  // face on the head: eye whites, dark pupils, brows and a small mouth
+  const eyeWhiteM = _faceMats.eyeWhite;
+  const eyeM = _faceMats.eye;
+  const browM = _faceMats.brow;
+  const skinM = _faceMats.skin;
+  for (const sx of [-0.09, 0.09]) {
+    const white = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), eyeWhiteM);
+    white.position.set(sx, 2.52, 0.22); g.add(white);
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), eyeM);
+    pupil.position.set(sx, 2.52, 0.255); g.add(pupil);
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.012, 0.012), browM);
+    brow.position.set(sx, 2.57, 0.23); g.add(brow);
+  }
+  const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.018, 0.012), eyeM);
+  mouth.position.set(0, 2.4, 0.245); g.add(mouth);
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.025, 6, 4), _faceMats.skin.clone());
+  nose.material.color.set(skinColor);
+  nose.position.set(0, 2.46, 0.26); g.add(nose);
   g.userData.limbs = { legL, legR, armL, armR };
   g.scale.setScalar(0.62);   // ~1.8 m tall: the student model was built about twice person size
   g.rotation.order = 'YXZ';
@@ -2186,6 +2305,10 @@ function updateEnvironment(t) {
   groundMat.color.copy(groundDay).lerp(groundNight, t);
   for (const m of litMaterials) m.emissiveIntensity = t * 1.3;
   for (const m of lampBulbs) m.emissiveIntensity = t * 3;
+  moon.visible = moonGlow.visible = t > 0.05;
+  moon.material.opacity = t;
+  moonGlow.material.opacity = 0.12 * t;
+  stars.material.opacity = Math.max(0, (t - 0.3) / 0.7) * 0.9;
 }
 
 // ---------------------------------------------------------------- UI
@@ -2212,6 +2335,40 @@ ui.time.onclick = () => {
   ui.time.textContent = nightTarget ? 'Day mode' : 'Night mode';
   ui.time.classList.toggle('active', !!nightTarget);
 };
+// auto day/night cycle toggle (button added to the panel)
+let autoCycle = false;
+const autoBtn = document.createElement('button');
+autoBtn.textContent = 'Auto day/night: off';
+autoBtn.onclick = () => {
+  autoCycle = !autoCycle;
+  autoBtn.textContent = autoCycle ? 'Auto day/night: on' : 'Auto day/night: off';
+  autoBtn.classList.toggle('active', autoCycle);
+};
+document.querySelector('#panel .controls')?.appendChild(autoBtn);
+
+// fullscreen toggle
+const fsBtn = document.createElement('button');
+fsBtn.textContent = 'Fullscreen';
+fsBtn.onclick = async () => {
+  try {
+    if (!document.fullscreenElement) await document.documentElement.requestFullscreen();
+    else await document.exitFullscreen();
+  } catch (e) { console.info('Fullscreen not available:', e.message); }
+};
+document.querySelector('#panel .controls')?.appendChild(fsBtn);
+// top-down view button
+const topBtn = document.createElement('button');
+topBtn.textContent = 'Top view';
+topBtn.onclick = () => {
+  const t = controls.target.clone();
+  camera.position.set(t.x, 600, t.z + 1);
+  controls.target.copy(t);
+  controls.update();
+};
+document.querySelector('#panel .controls')?.appendChild(topBtn);
+// hook into the loop: advance nightTarget slowly when autoCycle is on
+const _origUpdateEnv = updateEnvironment;
+// we instead drive nightTarget in frame(); add below
 ui.pause.onclick = () => {
   paused = !paused;
   ui.pause.textContent = paused ? 'Resume people' : 'Pause people';
@@ -2344,16 +2501,35 @@ buildBoundaryWalls({
 // sidebar list
 const TYPE_ORDER = ['Academic', 'Administration', 'Hostel', 'Food', 'Event', 'Facility', 'Staff', 'Sports', 'Plaza', 'Green space', 'Parking', 'Entrance'];
 const sorted = [...BUILDINGS].sort((a, b) => TYPE_ORDER.indexOf(a.type) - TYPE_ORDER.indexOf(b.type));
+// search filter for the building list
+const searchInput = document.createElement('input');
+searchInput.type = 'search';
+searchInput.placeholder = 'Search buildings…';
+searchInput.style.cssText = 'width:100%;padding:6px 8px;margin-bottom:6px;border-radius:6px;border:1px solid #3a4a6a;background:#1a2338;color:#e6eaf2';
+ui.list.parentNode.insertBefore(searchInput, ui.list);
+const listButtons = [];
 for (const b of sorted) {
   const btn = document.createElement('button');
   btn.innerHTML = `${b.name}<small>${b.type}</small>`;
   btn.onclick = () => select(b);
   ui.list.appendChild(btn);
+  listButtons.push({ btn, b });
 }
+searchInput.addEventListener('input', () => {
+  const q = searchInput.value.trim().toLowerCase();
+  for (const { btn, b } of listButtons) {
+    btn.style.display = !q || b.name.toLowerCase().includes(q) || b.type.toLowerCase().includes(q) ? '' : 'none';
+  }
+});
 
 // info card
 function select(b) {
   ui.info.hidden = false;
+  // highlight the selected building in the 3D view
+  try {
+    const mesh = pick.find((m) => m.userData && m.userData.building === b);
+    outlinePass.selectedObjects = mesh ? [mesh] : [];
+  } catch (e) { /* pick not ready */ }
   document.getElementById('info-type').textContent = b.type;
   document.getElementById('info-name').textContent = b.name;
   document.getElementById('info-floors').textContent =
@@ -2444,10 +2620,21 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   if (!game.walking) {
     const b = pointerHit(e);
     if (b) select(b);
+    else { outlinePass.selectedObjects = []; ui.info.hidden = true; }
   }
 });
+const tooltip = document.getElementById('tooltip');
 renderer.domElement.addEventListener('pointermove', (e) => {
   renderer.domElement.style.cursor = pointerHit(e) ? 'pointer' : 'grab';
+  const b = !game.walking ? pointerHit(e) : null;
+  if (b && tooltip) {
+    tooltip.textContent = `${b.name} (${b.type})`;
+    tooltip.style.left = (e.clientX + 12) + 'px';
+    tooltip.style.top = (e.clientY + 12) + 'px';
+    tooltip.hidden = false;
+  } else if (tooltip) {
+    tooltip.hidden = true;
+  }
 });
 
 // ================================================================ WALK AROUND CAMPUS
@@ -2595,6 +2782,13 @@ function makeHuman() {
 const playerModel = makeHuman();
 playerModel.visible = false;
 scene.add(playerModel);   // the walking visitor (hidden until walk mode starts)
+// soft blob shadow under the player, in addition to the cast shadow
+const playerShadow = new THREE.Mesh(
+  new THREE.CircleGeometry(0.6, 16).rotateX(-Math.PI / 2),
+  new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false })
+);
+playerShadow.visible = false;
+scene.add(playerShadow);
 const player = { x: 60, z: -14, vx: 0, vz: 0, legPhase: 0 };
 
 // a car parked by the main gate (static, you can't drive it)
@@ -2607,6 +2801,17 @@ circles.push({ x: carX, z: carZ, r: 2.1 });
 
 window.addEventListener('keydown', (e) => {
   keys[e.code] = true;
+  if (e.code === 'KeyN' && !e.repeat) ui.time.click();
+  if (e.code === 'KeyR' && !e.repeat) ui.reset.click();
+  if (e.code === 'KeyP' && !e.repeat) {
+    renderer.domElement.toBlob((blob) => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `akgec-campus-${Date.now()}.png`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    });
+  }
   if (game.walking && e.code === 'Escape') setWalking(false);
   if (game.walking && e.code === 'KeyE' && !e.repeat && nearBlock) select(nearBlock);
 });
@@ -2700,6 +2905,8 @@ function walkPlayer(dt) {
   }
   animateHuman(dt, sp);
   playerModel.position.set(player.x, 0, player.z);
+  playerShadow.position.set(player.x, 0.05, player.z);
+  playerShadow.visible = true;
 }
 
 // ---------------------------------------------------------------- player gait
@@ -2779,6 +2986,11 @@ function animateHuman(dt, sp) {
   M.torso.rotation.y = g.torsoYaw;
   M.torso.rotation.z = g.lean;
   M.torso.rotation.x = -0.14 * g.run;            // forward lean when running
+  // breathing: subtle chest expansion, stronger when standing still
+  g.breath = (g.breath ?? 0) + dt * (1.6 - 0.4 * Math.min(1, sp / 2));
+  const breathAmt = (1 - Math.min(1, sp / 1.2)) * 0.012 + 0.004;
+  M.torso.scale.y = 1 + Math.sin(g.breath) * breathAmt;
+  M.torso.scale.x = 1 - Math.sin(g.breath) * breathAmt * 0.4;
   M.pelvis.position.y = 1.0 + dh;
   M.torso.position.y = 1.34 + dh;
   M.neck.position.y = 1.6 + dh;
@@ -2858,6 +3070,7 @@ function setWalking(on) {
   ui.walk.textContent = on ? 'Stop walking (Esc)' : 'Walk around campus';
   ui.walk.classList.toggle('active', on);
   playerModel.visible = on;
+  playerShadow.visible = on;
   if (on) {
     ui.info.hidden = true;
     // start just inside the main gate, facing it, camera behind
@@ -2935,7 +3148,7 @@ const VolumetricFog = {
     float fbm(vec3 p) {
       float s = 0.0;
       float a = 0.5;
-      for (int i = 0; i < 3; i++) {
+      for (int i = 0; i < 2; i++) {
         s += a * vnoise(p);
         p = p * 2.03 + vec3(1.7, 9.2, 3.1);
         a *= 0.5;
@@ -2975,7 +3188,7 @@ const VolumetricFog = {
       }
       if (t1 <= t0) { gl_FragColor = col; return; }
 
-      const int STEPS = 20;
+      const int STEPS = 12;
       float dt = (t1 - t0) / float(STEPS);
       float jitter = hash3(vec3(gl_FragCoord.xy, time));
       float T = 1.0;
@@ -2995,6 +3208,22 @@ const VolumetricFog = {
 };
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
+// SSAO: contact shadows in corners and crevices
+const ssaoPass = new SSAOPass(scene, camera, innerWidth, innerHeight);
+ssaoPass.kernelRadius = 0.6;
+ssaoPass.minDistance = 0.001;
+ssaoPass.maxDistance = 0.05;
+ssaoPass.output = 0; // 0 = combined
+ssaoPass.enabled = !reducedMotion;
+composer.addPass(ssaoPass);
+// outline around the selected building
+const outlinePass = new OutlinePass(new THREE.Vector2(innerWidth, innerHeight), scene, camera);
+outlinePass.edgeStrength = 3;
+outlinePass.edgeGlow = 0.5;
+outlinePass.edgeThickness = 1;
+outlinePass.visibleEdgeColor.set('#ffe08a');
+outlinePass.hiddenEdgeColor.set('#ffe08a');
+composer.addPass(outlinePass);
 // ambient occlusion: soft darkening where walls meet ground and in building recesses (radius in metres)
 const fogPass = new ShaderPass(VolumetricFog);
 composer.addPass(fogPass);
@@ -3026,6 +3255,9 @@ const gradePass = new ShaderPass({
       // soft vignette draws the eye to the centre of the view
       vec2 q = vUv - 0.5;
       col *= 1.0 - vignette * dot(q, q) * 2.2;
+      // subtle film grain
+      float grain = (fract(sin(dot(vUv, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.04;
+      col += grain;
       gl_FragColor = vec4(col, c.a);
     }`,
 });
@@ -3056,9 +3288,12 @@ function frame() {
   const elapsed = clock.elapsedTime;
   const simDt = paused ? 0 : dt * SPEEDS[speedIdx];
 
+  if (autoCycle) nightTarget = 0.5 + 0.5 * Math.sin(elapsed * 0.05);
   nightT += (nightTarget - nightT) * Math.min(1, dt * 2.5);
   updateEnvironment(nightT);
   updateLeaves(elapsed, dt);
+  WIND.time.value = elapsed;
+
   // bloom mostly at night (lit windows and lamps); faint by day so hot highlights don't glow
   bloomPass.strength = lerp(0.12, 0.5, nightT);
   // grade warm by day, cool by night
@@ -3123,7 +3358,7 @@ function frame() {
 
 }
 // particles: leaves drifting down from the canopies (one instanced mesh, moved each frame)
-const LEAVES = 600;
+const LEAVES = 420;
 const leaves = new THREE.InstancedMesh(
   new THREE.PlaneGeometry(0.35, 0.22),
   new THREE.MeshStandardMaterial({ color: '#ffffff', side: THREE.DoubleSide, roughness: 0.8 }),
@@ -3206,7 +3441,7 @@ scene.traverse((o) => {
   for (const m of [].concat(o.material)) {
     if (!m.isMeshStandardMaterial || m.userData.rimPatched) continue;   // shared materials: patch once
     m.userData.rimPatched = true;
-    m.envMapIntensity = 0.12;
+    m.envMapIntensity = 0.22;
     // chain onto any existing patch (SSS) and cache key, then add the rim
     const prevBefore = m.onBeforeCompile;
     const prevKey = m.customProgramCacheKey;
@@ -3224,7 +3459,19 @@ scene.traverse((o) => {
     m.needsUpdate = true;
   }
 });
-renderer.setAnimationLoop(frame);
+// pause rendering when the tab is hidden, to save battery and GPU
+let running = true;
+document.addEventListener('visibilitychange', () => {
+  running = !document.hidden;
+  if (running) clock.getDelta();
+});
+const _origFrame = frame;
+// wrap frame to honour the running flag
+function frameWrapped() {
+  if (!running) return;
+  _origFrame();
+}
+renderer.setAnimationLoop(frameWrapped);
 
 window.addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;

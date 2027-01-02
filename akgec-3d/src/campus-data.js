@@ -53,13 +53,13 @@ export const GATE_LATLON = [28.6768403, 77.5002601];
 // Buildings and grounds as bounding boxes [minLat, minLon, maxLat, maxLon] (OSM bounds).
 // levels: OSM building:levels when tagged. kind: building | arc | field | lawn | court.
 export const BLOCKS = [
-  { id: 'back-block', name: 'Back Block (AKGEC)', b: [28.6760297,77.5007928,28.6764546,77.5013997], levels: 4, type: 'Academic' },
+  { id: 'back-block', name: 'Back Block (AKGEC)', photo: 'en', b: [28.6760297,77.5007928,28.6764546,77.5013997], levels: 4, type: 'Academic' },
   { id: 'main-block', name: 'Main Block (AKGEC)', photo: 'admin', b: [28.6763903,77.5004949,28.6768817,77.5010548], levels: 4, type: 'Academic' },
   { id: 'mca', name: 'MCA Block (AKGEC)', b: [28.6766558,77.4997827,28.6769304,77.5000804], type: 'Academic' },
   { id: 'faith', name: 'Faith Centre', photo: 'faith', b: [28.6774307,77.5018692,28.6776827,77.5021701], levels: 1, h: 5.4, type: 'Facility' },
-  { id: 'mess', name: 'Mess (AKGEC)', b: [28.6742214,77.5035516,28.6745589,77.5039352], type: 'Food' },
-  { id: 'workshop', name: 'Workshop (AKGEC)', b: [28.6763325,77.5021104,28.6765102,77.5024471], type: 'Academic' },
-  { id: 'mech', name: 'Mechanical Block (AKGEC)', b: [28.6762825,77.5015508,28.6770209,77.5021489], levels: 3, type: 'Academic' },
+  { id: 'mess', name: 'Mess (AKGEC)', photo: 'mess', b: [28.6742214,77.5035516,28.6745589,77.5039352], type: 'Food' },
+  { id: 'workshop', name: 'Workshop (AKGEC)', photo: 'computer', b: [28.6763325,77.5021104,28.6765102,77.5024471], type: 'Academic' },
+  { id: 'mech', name: 'Mechanical Block (AKGEC)', photo: 'me', b: [28.6762825,77.5015508,28.6770209,77.5021489], levels: 3, type: 'Academic' },
   { id: 'mech-canteen', name: 'Mechanical Canteen', b: [28.6764636,77.5012496,28.6766726,77.5015349], levels: 1, type: 'Food' },
   { id: 'water-tank', name: 'Water Tank', b: [28.6766323,77.5018473,28.6767524,77.5019849], levels: 1, type: 'Facility' },
   { id: 'tifac', name: 'TIFAC Core', b: [28.6764270,77.4999273,28.6766765,77.5003135], type: 'Facility' },
@@ -67,12 +67,12 @@ export const BLOCKS = [
   { id: 'mba', name: 'MBA Block', b: [28.6750026,77.5019861,28.6754648,77.5025505], type: 'Academic' },
   { id: 'cs-it', name: 'CS-IT Block', photo: 'cs', b: [28.6750770,77.5025609,28.6756842,77.5034192], levels: 8, type: 'Academic' },
   { id: 'lecture', name: 'Lecture Complex (AKGEC)', kind: 'arc', b: [28.6758203,77.5014238,28.6762362,77.5022513], levels: 3, type: 'Academic' },
-  { id: 'girls-1', name: 'Girls Hostel 1', b: [28.6761645,77.5028671,28.6764377,77.5033559], levels: 5, type: 'Hostel' },
-  { id: 'girls-2', name: 'Girls Hostel 2', b: [28.6764077,77.5033156,28.6769407,77.5041823], levels: 5, type: 'Hostel' },
-  { id: 'girls-3', name: 'Girls Hostel 3', b: [28.6757491,77.5040522,28.6764458,77.5050061], levels: 5, type: 'Hostel' },
-  { id: 'boys-2', name: 'Boys Hostel 2', b: [28.6741712,77.5040109,28.6746668,77.5048424], type: 'Hostel' },
-  { id: 'boys-3', name: 'Boys Hostel 3', b: [28.6738476,77.5025766,28.6744995,77.5032633], levels: 2, type: 'Hostel' },
-  { id: 'senior-boys', name: 'Senior Boys Hostel', b: [28.6742929,77.5029377,28.6752054,77.5039613], type: 'Hostel' },
+  { id: 'girls-1', name: 'Girls Hostel 1', photo: 'hostel-girl', b: [28.6761645,77.5028671,28.6764377,77.5033559], levels: 5, type: 'Hostel' },
+  { id: 'girls-2', name: 'Girls Hostel 2', photo: 'hostel-girl2', b: [28.6764077,77.5033156,28.6769407,77.5041823], levels: 5, type: 'Hostel' },
+  { id: 'girls-3', name: 'Girls Hostel 3', photo: 'hostel-girl', b: [28.6757491,77.5040522,28.6764458,77.5050061], levels: 5, type: 'Hostel' },
+  { id: 'boys-2', name: 'Boys Hostel 2', photo: 'hostel-boy', b: [28.6741712,77.5040109,28.6746668,77.5048424], type: 'Hostel' },
+  { id: 'boys-3', name: 'Boys Hostel 3', photo: 'hostel-boy', b: [28.6738476,77.5025766,28.6744995,77.5032633], levels: 2, type: 'Hostel' },
+  { id: 'senior-boys', name: 'Senior Boys Hostel', photo: 'hostel-boy', b: [28.6742929,77.5029377,28.6752054,77.5039613], type: 'Hostel' },
   { id: 'faculty-1', name: 'Faculty Residence', b: [28.6765758,77.5027732,28.6767490,77.5031636], type: 'Staff' },
   { id: 'faculty-2', name: 'Faculty Residence', b: [28.6769730,77.5030327,28.6771462,77.5034361], type: 'Staff' },
   { id: 'block-x', name: '', b: [28.6767602,77.5028997,28.6769410,77.5033095], type: 'Facility' },
@@ -93,9 +93,9 @@ export const BLOCKS = [
   { id: 'csit-park-2', name: '', kind: 'lawn', b: [28.6754333,77.5030777,28.6755510,77.5032730] },
 ];
 
-// Points without an OSM footprint. The amphitheatre position is measured from the satellite
-// screenshots 063547 (100 ft / 20 m bar) and 063536 (200 ft / 50 m bar): the bowl is about
-// 41 m across, about 28 m south of the water tank (model x = -45.0 m, z = -98.5 m).
+// Points without an OSM footprint. The amphitheatre position comes from Google Maps
+// (Ajay Kumar Garg Engineering College Amphitheatre, 28.6768356 N, 77.5012546 E):
+// model x = -106.0 m, z = -142.7 m, bowl about 42 m across.
 export const POINTS = [
-  { id: 'amphi', name: 'Amphitheatre (500+ seats)', kind: 'amphi', lat: 28.6764374, lon: 77.5018793 },
+  { id: 'amphi', name: 'Amphitheatre (500+ seats)', kind: 'amphi', lat: 28.6768356, lon: 77.5012546 },
 ];

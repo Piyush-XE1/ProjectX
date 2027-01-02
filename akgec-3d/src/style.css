@@ -108,3 +108,16 @@ body.touch #hud-keys { display: none; }
   100% { transform: rotate(0deg); }
 }
 body.touch { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); box-sizing: border-box; }
+
+#tooltip {
+  position: fixed;
+  z-index: 50;
+  padding: 4px 8px;
+  background: rgba(10, 20, 35, 0.85);
+  color: #e6eaf2;
+  border: 1px solid #3a4a6a;
+  border-radius: 6px;
+  font-size: 12px;
+  pointer-events: none;
+  white-space: nowrap;
+}

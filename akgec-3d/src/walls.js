@@ -158,7 +158,7 @@ export function buildBoundaryWalls({ BUILDINGS, ROADS, scene, solids, materials 
   }
   campusPoly.push({ x: -168.4, z: -242.9 }, { x: -122.6, z: -274.5 }, { x: -98.1, z: -274.5 }, { x: -13.7, z: -244.2 },
     { x: 183.8, z: -161.4 }, { x: 268.4, z: -103.7 }, { x: 268.4, z: -21.7 }, { x: 252.2, z: 155.1 },
-    { x: 201.5, z: 266.2 }, { x: 88.9, z: 266.2 }, { x: -109.2, z: 119.0 }, { x: -242.5, z: -93.3 }, { x: -236.0, z: -128.0 });
+    { x: 201.5, z: 266.2 }, { x: 88.9, z: 266.2 }, { x: -109.2, z: 119.0 }, { x: -242.5, z: -93.3 }, { x: -236.0, z: -148.0 });
 
   const enclosures = [
     { poly: girlsPoly, explicit: girlsSenior ? [{ x: girlsSenior.cx, z: girlsPoly[2].z, w: DOOR_W }] : [] },
@@ -180,7 +180,6 @@ export function buildBoundaryWalls({ BUILDINGS, ROADS, scene, solids, materials 
     g.fillStyle = '#1f2226';
     g.fillRect(0, 0, 128, 9); g.fillRect(0, 60, 128, 5); g.fillRect(0, 119, 128, 9);
     for (let x = 2; x < 128; x += 16) g.fillRect(x, 0, 4, 128);
-    if (g.fillRect) { g.fillStyle = '#1f2226'; g.fillRect(2, 0, 4, 128); }
     const tex = new THREE.CanvasTexture(c);
     tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.ClampToEdgeWrapping;
     tex.colorSpace = THREE.SRGBColorSpace;
